@@ -3,10 +3,13 @@ Configuration for pdf_2_json_extractor library.
 """
 
 import os
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from .exceptions import ConfigError
+
+_TRUE_VALUES = frozenset({"1", "true", "yes", "on"})
+_FALSE_VALUES = frozenset({"", "0", "false", "no", "off"})
 
 
 def _env_int(key: str, default: int) -> int:
@@ -33,10 +36,15 @@ def _env_float(key: str, default: float) -> float:
 
 def _env_bool(key: str, default: bool) -> bool:
     """Read a boolean from an environment variable with fallback."""
-    value = os.getenv(key)
-    if value is None:
+    raw = os.getenv(key)
+    if raw is None:
         return default
-    return value.lower() in {"1", "true", "yes", "on"}
+    value = raw.strip().lower()
+    if value in _TRUE_VALUES:
+        return True
+    if value in _FALSE_VALUES:
+        return False
+    raise ConfigError(f"Environment variable {key} must be a boolean such as true or false, got {raw!r}")
 
 
 def _env_str(key: str, default: str) -> str:
@@ -106,12 +114,4 @@ class Config:
 
     def get_config(self) -> dict[str, Any]:
         """Return configuration as dictionary."""
-        return {
-            "max_pages_for_font_analysis": self.MAX_PAGES_FOR_FONT_ANALYSIS,
-            "min_heading_frequency": self.MIN_HEADING_FREQUENCY,
-            "max_heading_levels": self.MAX_HEADING_LEVELS,
-            "detect_columns": self.DETECT_COLUMNS,
-            "use_bold_as_heading_signal": self.USE_BOLD_AS_HEADING_SIGNAL,
-            "ocr_language": self.OCR_LANGUAGE,
-            "include_page_numbers": self.INCLUDE_PAGE_NUMBERS,
-        }
+        return {name.lower(): value for name, value in asdict(self).items()}

@@ -76,7 +76,7 @@ pdf_2_json_extractor pdfs/one.pdf pdfs/two.pdf -o output/
 ```
 
 Batch scans are non-recursive and case-insensitive for `.pdf` extensions.
-Directory symlinks are rejected. Inputs run in deterministic sorted order, with
+Directory symlinks are rejected, and existing output files are never overwritten. Inputs run in deterministic sorted order, with
 per-file status on stderr. Processing continues after individual failures and
 returns exit status 1 if any file fails. Duplicate stems are rejected because
 they would map to the same output filename.
@@ -129,12 +129,11 @@ except PdfToJsonError as e:
 ## Performance Testing
 
 ```bash
-# Run benchmark script
-chmod +x benchmark.sh
+# Benchmark the sample paper
 ./benchmark.sh
 
-# Test with a specific PDF
-time pdf_2_json_extractor document.pdf
+# Benchmark your own files
+./benchmark.sh document.pdf
 ```
 
 ## Expected Output Format

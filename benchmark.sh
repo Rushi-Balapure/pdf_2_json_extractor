@@ -1,70 +1,29 @@
 #!/bin/bash
-# Performance benchmark script for pdf_2_json_extractor library
+# Measure extraction time, excluding interpreter start-up.
+# Usage: ./benchmark.sh [file.pdf ...]   (defaults to the PDFs in papers/)
+set -euo pipefail
 
-echo "pdf_2_json_extractor Library Performance Benchmark"
-echo "=================================================="
+if [ $# -eq 0 ]; then
+    set -- "$(dirname "$0")"/papers/*.pdf
+fi
 
-# Create test directory
-mkdir -p benchmark_results
-
-# Function to run benchmark
-run_benchmark() {
-    local pdf_file="$1"
-    local iterations=5
-    local total_time=0
-
-    echo "Benchmarking: $pdf_file"
-    echo "Running $iterations iterations..."
-
-    for i in $(seq 1 $iterations); do
-        echo -n "Iteration $i: "
-        start_time=$(date +%s.%N)
-
-        # Use the library API
-        python3 -c "
-import pdf_2_json_extractor
+python3 - "$@" <<'PYTHON'
+import statistics
 import sys
-try:
-    result = pdf_2_json_extractor.extract_pdf_to_dict('$pdf_file')
-    print(f'Title: {result[\"title\"]}')
-    print(f'Pages: {result[\"stats\"][\"page_count\"]}')
-    print(f'Sections: {result[\"stats\"][\"num_sections\"]}')
-except Exception as e:
-    print(f'Error: {e}')
-    sys.exit(1)
-" > /dev/null 2>&1
+import time
 
-        end_time=$(date +%s.%N)
-        iteration_time=$(echo "$end_time - $start_time" | bc -l)
-        echo "${iteration_time}s"
+from pdf_2_json_extractor import __version__, extract_pdf_to_dict
 
-        total_time=$(echo "$total_time + $iteration_time" | bc -l)
-    done
+ITERATIONS = 5
 
-    avg_time=$(echo "scale=2; $total_time / $iterations" | bc -l)
-    echo "Average time: ${avg_time}s"
-    echo "Target: ≤10s for 50 pages"
-    echo ""
-}
-
-# Check if test PDFs exist
-if [ ! -d "test" ]; then
-    echo "Please create a 'test' directory with PDF files for benchmarking"
-    exit 1
-fi
-
-# Check if pdf_2_json_extractor is installed
-if ! python3 -c "import pdf_2_json_extractor" 2>/dev/null; then
-    echo "Error: pdf_2_json_extractor library not installed"
-    echo "Install with: pip install pdf_2_json_extractor"
-    exit 1
-fi
-
-# Run benchmarks on all PDFs in test directory
-for pdf in test/*.pdf; do
-    if [ -f "$pdf" ]; then
-        run_benchmark "$(basename "$pdf")"
-    fi
-done
-
-echo "Benchmark completed!"
+print(f"pdf_2_json_extractor {__version__}, median of {ITERATIONS} runs")
+for path in sys.argv[1:]:
+    timings = []
+    for _ in range(ITERATIONS):
+        start = time.perf_counter()
+        result = extract_pdf_to_dict(path)
+        timings.append(time.perf_counter() - start)
+    seconds = statistics.median(timings)
+    pages = result["stats"]["page_count"]
+    print(f"{path}: {seconds:.3f}s for {pages} pages ({pages / seconds:.0f} pages/s)")
+PYTHON

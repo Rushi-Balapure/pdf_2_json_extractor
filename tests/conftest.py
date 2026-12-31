@@ -2,7 +2,6 @@
 Pytest configuration and fixtures for pdf_2_json_extractor tests.
 """
 
-import os
 import shutil
 from pathlib import Path
 

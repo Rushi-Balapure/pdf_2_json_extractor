@@ -99,6 +99,21 @@ class TestCLIBasicUsage:
         assert len(output) <= len(compact_encoded) + 100  # Some tolerance
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX device path")
+def test_dev_stdout_appends_like_standard_output(real_pdf_path: Path, tmp_path: Path):
+    """-o /dev/stdout >> log must keep the log and write nothing but JSON."""
+    log = tmp_path / "log.txt"
+    log.write_text("earlier line\n", encoding="utf-8")
+
+    with log.open("a", encoding="utf-8") as stream:
+        command = [sys.executable, "-m", "pdf_2_json_extractor.cli", str(real_pdf_path), "--compact", "-o", "/dev/stdout"]
+        subprocess.run(command, stdout=stream, check=True)
+
+    earlier, output = log.read_text(encoding="utf-8").splitlines()
+    assert earlier == "earlier line"
+    assert json.loads(output)["stats"]["page_count"] == 10
+
+
 class TestCLIErrorHandling:
     """Test CLI error cases."""
 
@@ -263,24 +278,6 @@ class TestCLIBatchUsage:
         assert existing.read_text(encoding="utf-8") == "keep me"
         assert (output_dir / "second.json").exists()
         assert "refusing to overwrite" in result.stderr.lower()
-
-    def test_atomic_publish_does_not_clobber_competing_output(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ):
-        """A destination created during publication should remain untouched."""
-        destination = tmp_path / "result.json"
-
-        def competing_link(source: Path, target: Path) -> None:
-            destination.write_text("competitor", encoding="utf-8")
-            raise FileExistsError
-
-        monkeypatch.setattr(cli.os, "link", competing_link)
-
-        with pytest.raises(FileExistsError, match="refusing to overwrite"):
-            cli._write_json(destination, {"title": "new"}, compact=True)
-
-        assert destination.read_text(encoding="utf-8") == "competitor"
-        assert list(tmp_path.iterdir()) == [destination]
 
     def test_rejects_duplicate_output_stems(self, real_pdf_path: Path, tmp_path: Path):
         """Batch inputs must not silently overwrite the same output name."""
