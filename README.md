@@ -232,12 +232,12 @@ Measured with PyMuPDF 2.3 on an Intel Core i5-14400F, repeating the two-column p
 
 | Pages | Time | Peak Python memory |
 |---:|---:|---:|
-| 10 | 0.04 s | 2.5 MB |
-| 50 | 0.19 s | 2.5 MB |
-| 200 | 0.77 s | 3.1 MB |
+| 10 | 0.04 s | 2.6 MB |
+| 50 | 0.20 s | 2.5 MB |
+| 200 | 0.78 s | 2.9 MB |
 
 More than 80% of that time is spent inside MuPDF. Scanned pages are much slower,
-because each one is recognized at 300 dpi. Run `./benchmark.sh document.pdf` to
+because each one is recognized at up to 300 dpi. Run `./benchmark.sh document.pdf` to
 measure your own files.
 
 Pages are processed one at a time and released afterwards, apart from the first
