@@ -22,13 +22,20 @@ def write_text_atomically(output_path: str | os.PathLike[str], content: str) -> 
     """Write UTF-8 text, replacing the destination only once the content is complete."""
     destination = Path(output_path)
     if destination.exists() and not (destination.is_file() or destination.is_dir()):
-        # Devices and pipes such as /dev/stdout can be written to but not replaced.
+        # Devices and pipes can be written to but not replaced.
         destination.write_text(content, encoding="utf-8")
         return
+    if _is_stream_alias(destination):
+        raise OSError(f"'{destination}' is an open stream, not a file that can be replaced")
     destination = destination.resolve()
     destination.parent.mkdir(parents=True, exist_ok=True)
     with _temporary_file(destination.parent, content) as temporary:
         os.replace(temporary, destination)
+
+
+def _is_stream_alias(path: Path) -> bool:
+    """Return whether a path such as /dev/fd/3 links to a file this process has open."""
+    return path.is_symlink() and Path(os.path.abspath(path)).parts[1:2] in {("dev",), ("proc",)}
 
 
 def write_new_text(destination: Path, content: str) -> None:

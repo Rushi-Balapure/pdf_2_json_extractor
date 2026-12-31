@@ -99,6 +99,21 @@ class TestCLIBasicUsage:
         assert len(output) <= len(compact_encoded) + 100  # Some tolerance
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX device path")
+def test_dev_stdout_appends_like_standard_output(real_pdf_path: Path, tmp_path: Path):
+    """-o /dev/stdout >> log must keep the log and write nothing but JSON."""
+    log = tmp_path / "log.txt"
+    log.write_text("earlier line\n", encoding="utf-8")
+
+    with log.open("a", encoding="utf-8") as stream:
+        command = [sys.executable, "-m", "pdf_2_json_extractor.cli", str(real_pdf_path), "--compact", "-o", "/dev/stdout"]
+        subprocess.run(command, stdout=stream, check=True)
+
+    earlier, output = log.read_text(encoding="utf-8").splitlines()
+    assert earlier == "earlier line"
+    assert json.loads(output)["stats"]["page_count"] == 10
+
+
 class TestCLIErrorHandling:
     """Test CLI error cases."""
 

@@ -2,6 +2,7 @@
 Reading pages of an open document, with OCR for pages that have no text layer.
 """
 
+import math
 from collections import Counter
 from collections.abc import Iterator
 from typing import Any, NamedTuple
@@ -14,6 +15,10 @@ from .lines import TextLine, parse_lines
 
 # PyMuPDF 2.x renders the page for OCR and defaults to 72 dpi, which garbles body text.
 OCR_DPI = 300
+MIN_OCR_DPI = 72
+MAX_OCR_PIXELS = 25_000_000  # an A3 page at 300 dpi has 17 million
+MAX_OCR_SIDE = 32_000  # Tesseract rejects images with a side above 32,767 pixels
+MAX_PREVIEW_SIDE = 1_000
 
 
 class PageText(NamedTuple):
@@ -71,16 +76,29 @@ class PageReader:
     def _recognize(self, page_num: int) -> PageText:
         """Read a page with OCR, reporting failures in actionable terms."""
         page = self._doc[page_num]
-        if page.get_pixmap().is_unicolor:
-            return _page_text(page, page_num, [])  # A blank page has nothing to recognize.
+        if _is_blank(page):
+            return _page_text(page, page_num, [])
         try:
-            textpage = page.get_textpage_ocr(language=self._ocr_language, dpi=OCR_DPI)
+            textpage = page.get_textpage_ocr(language=self._ocr_language, dpi=ocr_dpi(page.rect))
         except RuntimeError as exc:
             raise PDFProcessingError(
                 f"OCR failed on page {page_num + 1} using language '{self._ocr_language}'. "
                 "Ensure Tesseract and the requested language packs are installed."
             ) from exc
         return _page_text(page, page_num, page.get_text("dict", textpage=textpage)["blocks"])
+
+
+def ocr_dpi(page_size: pymupdf.Rect) -> int:
+    """Return the OCR resolution for a page, reduced where the image would become too large."""
+    by_area = 72 * math.sqrt(MAX_OCR_PIXELS / (page_size.width * page_size.height))
+    by_side = 72 * MAX_OCR_SIDE / max(page_size.width, page_size.height)
+    return max(MIN_OCR_DPI, int(min(OCR_DPI, by_area, by_side)))
+
+
+def _is_blank(page: pymupdf.Page) -> bool:
+    """Return whether a page shows a single color, so there is nothing to recognize."""
+    dpi = 72 * MAX_PREVIEW_SIDE / max(page.rect.width, page.rect.height)
+    return bool(page.get_pixmap(dpi=max(1, int(min(72, dpi)))).color_count() == 1)
 
 
 def _text_blocks(page: pymupdf.Page) -> list[dict[str, Any]]:

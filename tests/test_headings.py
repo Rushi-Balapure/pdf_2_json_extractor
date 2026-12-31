@@ -127,8 +127,9 @@ class TestWrappedHeadings:
     """Test headings that continue on the next line."""
 
     @staticmethod
-    def _line(text: str, size: float, top: float, page: int = 0, flow: int = 0) -> TextLine:
-        return TextLine(page, text, size, top=top, bottom=top + size, flow=flow)
+    def _line(text: str, size: float, top: float, page: int = 0, flow: int = 0, right: float = 480.0) -> TextLine:
+        """Place a line that by default nearly fills its column."""
+        return TextLine(page, text, size, 50.0, top, right, top + size, flow=flow, column_right=500.0)
 
     def _titles(self, *lines: TextLine) -> list[str]:
         levels = {18.0: "H1", 14.0: "H2"}
@@ -165,6 +166,13 @@ class TestWrappedHeadings:
         lines = [self._line("Results of phases", 18.0, 100), self._line("2 and 3", 18.0, 122)]
 
         assert self._titles(*lines) == ["Results of phases 2 and 3"]
+
+    @pytest.mark.parametrize("texts", [("Appendix A", "Appendix B"), ("IV. Methods", "V. Results"), ("Item", "Item")])
+    def test_short_headings_stay_separate(self, texts: tuple[str, str]):
+        """A line that had room for the next word was not wrapped."""
+        lines = [self._line(text, 18.0, 100 + 22 * index, right=150) for index, text in enumerate(texts)]
+
+        assert self._titles(*lines) == list(texts)
 
     def test_heading_after_body_text_is_separate(self):
         """Only directly consecutive heading lines belong together."""

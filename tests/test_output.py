@@ -69,6 +69,18 @@ def test_writes_directly_to_special_files():
     assert not Path("/dev/null").is_file()
 
 
+@posix_only
+def test_stream_aliases_of_files_are_refused(tmp_path: Path):
+    """Replacing the file behind /dev/fd/N would discard what the shell already wrote."""
+    log = tmp_path / "log.txt"
+    log.write_text("earlier line\n", encoding="utf-8")
+
+    with log.open("a", encoding="utf-8") as stream, pytest.raises(OSError, match="open stream"):
+        write_text_atomically(f"/dev/fd/{stream.fileno()}", "{}")
+
+    assert log.read_text(encoding="utf-8") == "earlier line\n"
+
+
 def test_new_file_is_never_overwritten(tmp_path: Path):
     """Exclusive creation should keep an earlier result."""
     destination = tmp_path / "result.json"

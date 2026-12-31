@@ -9,7 +9,7 @@ BODY = "A long body sentence extending across nearly the full available page wid
 
 
 def _line(text: str, size: float, left: float, top: float, right: float) -> TextLine:
-    return TextLine(0, text, size, left, top, right, top + size * 1.2)
+    return TextLine(0, text, size, left, top, right, top + size * 1.2, column_right=420)
 
 
 def test_uses_metadata_title_with_normalized_spaces():

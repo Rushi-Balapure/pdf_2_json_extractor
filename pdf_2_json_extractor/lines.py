@@ -24,6 +24,7 @@ class TextLine(NamedTuple):
     bottom: float = 0.0
     bold_ratio: float = 0.0
     flow: int = 0  # lines of one column or full-width block share a flow
+    column_right: float = 0.0  # right edge of the text around the line
 
     @property
     def is_bold(self) -> bool:

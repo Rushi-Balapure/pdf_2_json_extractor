@@ -20,6 +20,8 @@ Examples:
   pdf_2_json_extractor one.pdf two.pdf -o output/     # Process multiple PDFs
 """
 
+STDOUT_PATH = "/dev/stdout"
+
 Failure = tuple[Path, str]
 
 
@@ -55,7 +57,7 @@ def _resolve_pdf_paths(raw_paths: list[str]) -> tuple[list[Path], list[Failure]]
 def _run_single(pdf_path: Path, output: str | None, compact: bool) -> None:
     """Write one result to stdout or to a file, replacing an existing file."""
     json_str = to_json(extract_pdf_to_dict(pdf_path), compact=compact)
-    if output:
+    if output and output != STDOUT_PATH:
         write_text_atomically(output, json_str)
         print(f"Successfully extracted PDF content to '{output}'")
         return

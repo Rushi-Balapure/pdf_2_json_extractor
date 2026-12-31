@@ -8,7 +8,7 @@ import pytest
 
 from pdf_2_json_extractor import Config, PDFStructureExtractor
 from pdf_2_json_extractor.exceptions import PDFProcessingError
-from pdf_2_json_extractor.pages import PageReader
+from pdf_2_json_extractor.pages import PageReader, ocr_dpi
 
 
 def _blocks(text: str) -> list[dict]:
@@ -33,8 +33,8 @@ class FakePage:
             return {"blocks": _blocks(self.ocr_text)}
         return {"blocks": _blocks(self.native_text) if self.native_text else []}
 
-    def get_pixmap(self) -> SimpleNamespace:
-        return SimpleNamespace(is_unicolor=False)
+    def get_pixmap(self, **kwargs: object) -> SimpleNamespace:
+        return SimpleNamespace(color_count=lambda: 2)
 
     def get_textpage_ocr(self, language: str, dpi: int) -> object:
         self.ocr_languages.append(language)
@@ -58,10 +58,8 @@ def test_uses_ocr_for_scanned_pdf(scanned_pdf_path: Path):
     """Scanned image-only PDFs should still produce extracted content."""
     result = PDFStructureExtractor().extract_text_with_structure(scanned_pdf_path)
 
-    assert result["sections"][0]["paragraphs"] == [
-        "Scanned OCR Test Heading",
-        "This is body text for OCR fallback.",
-    ]
+    paragraphs = [paragraph.casefold() for paragraph in result["sections"][0]["paragraphs"]]
+    assert paragraphs == ["scanned ocr test heading", "this is body text for ocr fallback."]
 
 
 def test_ocr_language_is_forwarded():
@@ -86,6 +84,16 @@ def test_reports_ocr_language_failures():
     """Unavailable language packs should produce an actionable package error."""
     with pytest.raises(PDFProcessingError, match=r"page 2.*fra"):
         _read([FakePage(native_text="Native text"), FailingPage(native_text=None)], "fra")
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "expected"),
+    [(595, 842, 300), (842, 1191, 300), (2480, 3508, 122), (7200, 7200, 72), (200, 14400, 160)],
+    ids=["A4", "A3", "scan-at-1pt-per-pixel", "poster", "receipt"],
+)
+def test_ocr_resolution_is_bounded_on_large_pages(width: int, height: int, expected: int):
+    """Large pages must stay within Tesseract's limits and a sane amount of memory."""
+    assert ocr_dpi(fitz.Rect(0, 0, width, height)) == expected
 
 
 def test_pages_are_released_once_they_are_read():

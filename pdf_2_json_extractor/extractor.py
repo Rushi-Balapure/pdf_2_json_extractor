@@ -86,7 +86,7 @@ class PDFStructureExtractor:
             raise InvalidPDFError("PDF document is empty")
         reader = PageReader(doc, self.config.OCR_LANGUAGE)
         self.font_size_histogram, self.heading_levels = self._analyze_fonts(reader)
-        title = metadata_title(doc.metadata) or visual_title(*reader.text_layer(0))
+        title = metadata_title(doc.metadata) or self._first_page_title(reader)
         sections = self._build_sections(self._iter_lines(reader), self.heading_levels)
         return {
             "title": title,
@@ -111,7 +111,12 @@ class PDFStructureExtractor:
     def _iter_lines(self, reader: PageReader) -> Iterator[TextLine]:
         """Yield the lines of every page in reading order, one page at a time."""
         for page in reader.iter_pages():
-            yield from order_lines(page.lines, page.width) if self.config.DETECT_COLUMNS else page.lines
+            yield from order_lines(page.lines, page.width, self.config.DETECT_COLUMNS)
+
+    def _first_page_title(self, reader: PageReader) -> str:
+        """Return the title as it is printed on the first page."""
+        page = reader.text_layer(0)
+        return visual_title(order_lines(page.lines, page.width, self.config.DETECT_COLUMNS), page.width, page.height)
 
     def _classify_line(
         self, line: TextLine, heading_levels: dict[float, str], previous: TextLine | None = None

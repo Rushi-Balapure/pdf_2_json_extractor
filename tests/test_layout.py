@@ -321,6 +321,36 @@ class TestMultiColumnOrdering:
         assert ordered[4] == "Results"
         assert ordered[:4] == ["left-100", "left-120", "right-100", "right-120"]
 
+    def test_gutter_never_moves_past_the_first_column(self):
+        """Wide lines hanging left of a column must not leave the first one empty."""
+        lines = [self._line("left-0", 50, 100, 280), self._line("left-1", 50, 115, 280)]
+        lines += [self._line(f"right-{index}", 300, 100 + 15 * index, 500) for index in range(5)]
+        lines += [self._line("wide-0", 270, 250, 520), self._line("wide-1", 270, 265, 520)]
+
+        ordered = [line.text for line in order_lines(lines, 600)]
+
+        assert ordered[:2] == ["left-0", "left-1"]
+        assert ordered[2:7] == [f"right-{index}" for index in range(5)]
+
+    def test_columns_of_short_words_are_columns(self):
+        """Only numbers belong to the rows beside them; short terms are text."""
+        lines = [self._line(f"left column text {index}", 50, 100 + 14 * index, 260) for index in range(6)]
+        lines += [self._line(f"n{index}", 320, 100 + 14 * index, 332) for index in range(6)]
+
+        ordered = [line.text for line in order_lines(lines, 600)]
+
+        assert ordered[6:] == [f"n{index}" for index in range(6)]
+
+    def test_lines_know_the_right_edge_of_their_column(self):
+        """Wrapping can only be judged against the space a line had."""
+        lines = [self._line("full width", 50, 60, 550)]
+        for top in (100, 114, 128):
+            lines += [self._line("left", 50, top, 290), self._line("right", 310, top, 540)]
+
+        edges = {line.text: line.column_right for line in order_lines(lines, 600)}
+
+        assert edges == {"full width": 550, "left": 290, "right": 540}
+
     def test_page_numbers_stay_with_their_contents_entries(self):
         """A column of numbers belongs to the rows it labels."""
         lines = []
@@ -339,20 +369,25 @@ class TestMultiColumnOrdering:
         assert [line.text for line in order_lines(lines, 600)] == ["first", "second", "third"]
 
 
-@pytest.mark.parametrize("seed", range(25))
-def test_ordering_never_loses_or_repeats_lines(seed: int):
+def test_ordering_never_loses_or_repeats_lines():
     """Whatever the layout, the result must be a permutation of the input."""
-    rng = random.Random(seed)
-    edges = [rng.uniform(20, 500) for _ in range(rng.randint(1, 5))]
+    for seed in range(3000):
+        lines = _random_page(random.Random(seed))
+
+        ordered = order_lines(lines, 600)
+
+        assert sorted(line.text for line in ordered) == sorted(line.text for line in lines), seed
+        assert [line.flow for line in ordered] == sorted(line.flow for line in ordered), seed
+
+
+def _random_page(rng: random.Random) -> list[TextLine]:
+    """Place lines on a few shared left edges, as columns, tables and boxes do."""
+    edges = [(rng.uniform(20, 500), rng.uniform(20, 300)) for _ in range(rng.randint(1, 5))]
     lines = []
-    for number in range(rng.randint(0, 80)):
-        left, top = rng.choice(edges) + rng.choice([0, 0, 0, 8]), rng.uniform(0, 780)
-        lines.append(TextLine(0, str(number), 10.0, left, top, left + rng.uniform(5, 520), top + 12))
-
-    ordered = order_lines(lines, 600)
-
-    assert sorted(line.text for line in ordered) == sorted(line.text for line in lines)
-    assert [line.flow for line in ordered] == sorted(line.flow for line in ordered)
+    for number in range(rng.randint(0, 40)):
+        (left, width), row = rng.choice(edges), rng.randint(0, 30)
+        lines.append(TextLine(0, f"line {number}", 10.0, left, 50 + 15 * row, left + width, 62 + 15 * row))
+    return lines
 
 
 @pytest.mark.parametrize(

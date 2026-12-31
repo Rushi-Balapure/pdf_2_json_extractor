@@ -12,6 +12,7 @@ from .lines import TextLine, starts_new_paragraph
 MAX_BOLD_HEADING_CHARS = 80
 MAX_BOLD_HEADING_WORDS = 12
 HEADING_GAP_RATIO = 0.5
+FULL_LINE_RATIO = 0.9  # wrapped lines end about this close to the right edge of their column
 SECTION_NUMBER = re.compile(r"\d{1,2}(\.\d{1,2})*\.?\s")
 MAX_HEADING_BLOCK_CHARS = 200  # sizes with longer text blocks on average are running text
 
@@ -55,6 +56,10 @@ def continues_heading(previous: TextLine, line: TextLine) -> bool:
     """Return whether a heading line is the wrapped remainder of the one above it."""
     if line.font_size != previous.font_size or starts_new_paragraph(previous, line):
         return False
+    next_word = len(line.text.split(maxsplit=1)[0]) + 1
+    next_word_width = (line.right - line.left) * next_word / len(line.text)
+    if previous.right + next_word_width < previous.column_right * FULL_LINE_RATIO:
+        return False  # The next word would have fitted, so the line was ended on purpose.
     return not (SECTION_NUMBER.match(previous.text) and SECTION_NUMBER.match(line.text))
 
 
