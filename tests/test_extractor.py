@@ -347,8 +347,9 @@ class TestParagraphGrouping:
         assert PDFStructureExtractor()._build_sections([], {}) == []
 
     def test_joins_soft_hyphenated_line_breaks(self):
-        """A trailing soft hyphen should glue the next line without a space."""
+        """A soft hyphen should glue the next line without a space, but only at a line end."""
         assert self._paragraphs(self._line("hyphen\u00ad", 100), self._line("ation", 114)) == ["hyphenation"]
+        assert self._paragraphs(self._line("a \u00ad b", 100), self._line("c\u00ad", 114)) == ["a \u00ad b c\u00ad"]
 
     def test_keeps_hard_hyphen_line_breaks(self):
         """A visible hyphen should stay a word break, not a join."""

@@ -1,10 +1,12 @@
 """Tests for heading detection."""
 
+from collections import Counter
+
 import pymupdf as fitz
 import pytest
 
 from pdf_2_json_extractor import Config, PDFStructureExtractor
-from pdf_2_json_extractor.headings import rank_heading_sizes
+from pdf_2_json_extractor.headings import FontUsage, rank_heading_sizes
 from pdf_2_json_extractor.lines import TextLine, parse_lines
 
 
@@ -40,19 +42,31 @@ class TestLineParsing:
 class TestHeadingSizes:
     """Test the ranking of font sizes into heading levels."""
 
+    @staticmethod
+    def _rank(chars: dict[float, int], blocks: dict[float, int] | None = None, max_levels: int = 6) -> dict:
+        """Rank sizes, by default with blocks as short as headings."""
+        block_counts = blocks or {size: count // 20 + 1 for size, count in chars.items()}
+        return rank_heading_sizes(FontUsage(Counter(chars), Counter(block_counts)), 0.001, max_levels)
+
     def test_ranks_sizes_above_the_dominant_one(self):
         """The most used size is body text; larger ones are headings by size."""
-        assert rank_heading_sizes({12.0: 900, 18.0: 20, 9.0: 300, 14.0: 40}, 0.001, 6) == {18.0: "H1", 14.0: "H2"}
+        assert self._rank({12.0: 900, 18.0: 20, 9.0: 300, 14.0: 40}) == {18.0: "H1", 14.0: "H2"}
 
     def test_ignores_rare_sizes_and_caps_levels(self):
         """Rare sizes are noise, and deep levels share the last allowed one."""
         chars = {10.0: 9000, 40.0: 2, 20.0: 50, 18.0: 50, 16.0: 50}
 
-        assert rank_heading_sizes(chars, 0.001, 2) == {20.0: "H1", 18.0: "H2", 16.0: "H2"}
+        assert self._rank(chars, max_levels=2) == {20.0: "H1", 18.0: "H2", 16.0: "H2"}
 
     def test_document_without_text_has_no_headings(self):
         """Scanned documents have no font sizes to rank."""
-        assert rank_heading_sizes({}, 0.001, 6) == {}
+        assert self._rank({}) == {}
+
+    def test_size_used_for_running_text_is_not_a_heading(self):
+        """An abstract or quote in a larger size forms long blocks, headings do not."""
+        chars = {10.0: 9000, 11.0: 1200, 14.0: 120}
+
+        assert self._rank(chars, blocks={10.0: 20, 11.0: 2, 14.0: 6}) == {14.0: "H1"}
 
     def test_classifies_lines_by_size(self):
         """Known heading sizes should return their level and body text None."""
@@ -107,3 +121,42 @@ class TestBoldHeadingSignal:
 
         assert self._extractor()._classify_line(self._line(), {}, close) is None
         assert self._extractor()._classify_line(self._line(page=1), {}, close) == "H1"
+
+
+class TestWrappedHeadings:
+    """Test headings that continue on the next line."""
+
+    LEVELS = {18.0: "H1", 14.0: "H2"}
+
+    @staticmethod
+    def _line(text: str, size: float, top: float, page: int = 0, flow: int = 0) -> TextLine:
+        return TextLine(page, text, size, top=top, bottom=top + size, flow=flow)
+
+    def _titles(self, *lines: TextLine) -> list[str]:
+        return [section["title"] for section in PDFStructureExtractor()._build_sections(lines, self.LEVELS)]
+
+    def test_wrapped_heading_is_one_section(self):
+        """Lines of one heading should not become separate sections."""
+        lines = [self._line("A heading that", 18.0, 100), self._line("wraps", 18.0, 122), self._line("Body", 10.0, 150)]
+
+        assert self._titles(*lines) == ["A heading that wraps"]
+
+    @pytest.mark.parametrize(
+        "second",
+        [
+            _line("Other", 14.0, 122),
+            _line("Other", 18.0, 160),
+            _line("Other", 18.0, 122, page=1),
+            _line("Other", 18.0, 122, flow=1),
+        ],
+        ids=["size", "gap", "page", "flow"],
+    )
+    def test_separate_headings_stay_separate(self, second: TextLine):
+        """A new size, gap, page or column starts a new heading."""
+        assert self._titles(self._line("One", 18.0, 100), second) == ["One", "Other"]
+
+    def test_heading_after_body_text_is_separate(self):
+        """Only directly consecutive heading lines belong together."""
+        lines = [self._line("One", 18.0, 100), self._line("Body", 10.0, 120), self._line("Two", 18.0, 132)]
+
+        assert self._titles(*lines) == ["One", "Two"]

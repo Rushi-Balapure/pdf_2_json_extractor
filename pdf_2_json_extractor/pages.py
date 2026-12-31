@@ -9,7 +9,7 @@ from typing import Any, NamedTuple
 import pymupdf
 
 from .exceptions import PDFProcessingError
-from .headings import count_font_sizes
+from .headings import FontUsage, measure_fonts
 from .lines import TextLine, parse_lines
 
 # PyMuPDF 2.x renders the page for OCR and defaults to 72 dpi, which garbles body text.
@@ -40,15 +40,17 @@ class PageReader:
     def __len__(self) -> int:
         return len(self._doc)
 
-    def count_fonts(self, max_pages: int) -> Counter[float]:
-        """Count characters per font size in the text layer of the first pages."""
-        counts: Counter[float] = Counter()
+    def measure_fonts(self, max_pages: int) -> FontUsage:
+        """Measure the font sizes in the text layer of the first pages."""
+        usage = FontUsage(Counter(), Counter())
         for page_num in range(min(len(self), max_pages)):
             page = self._doc[page_num]
             blocks = _text_blocks(page)
-            counts.update(count_font_sizes(blocks))
+            page_usage = measure_fonts(blocks)
+            usage.chars.update(page_usage.chars)
+            usage.blocks.update(page_usage.blocks)
             self._read_ahead[page_num] = _page_text(page, page_num, blocks)
-        return counts
+        return usage
 
     def text_layer(self, page_num: int) -> PageText:
         """Return a page's own text, which is empty for scanned pages."""

@@ -92,7 +92,7 @@ def test_pages_are_released_once_they_are_read():
     """Only pages read ahead for font analysis may be held in memory."""
     pages = [FakePage(native_text=f"Page {number}") for number in range(6)]
     reader = PageReader(pages, "eng")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
-    reader.count_fonts(max_pages=3)
+    reader.measure_fonts(max_pages=3)
     held = [len(reader._read_ahead)]
 
     for _ in reader.iter_pages():

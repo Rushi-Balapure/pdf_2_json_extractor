@@ -4,9 +4,10 @@ Document title detection.
 
 from collections.abc import Iterable, Mapping
 
-from .lines import TextLine
+from .lines import TextLine, join_lines, starts_new_paragraph
 
 UNTITLED = "Untitled Document"
+MAX_TITLE_LINES = 4  # longer runs of equally large lines are running text
 PLACEHOLDER_TITLES = frozenset({"untitled", "untitled document", "document", "microsoft word"})
 
 
@@ -20,12 +21,24 @@ def metadata_title(metadata: Mapping[str, str] | None) -> str | None:
 
 
 def visual_title(lines: Iterable[TextLine], page_width: float, page_height: float) -> str:
-    """Return the most prominent line of the first page."""
+    """Return the most prominent text of the first page, including wrapped lines."""
     candidates = [line for line in lines if not _is_page_number(line)]
     if not candidates:
         return UNTITLED
     best = max(candidates, key=lambda line: (line.font_size, _tie_break(line, page_width, page_height)))
-    return " ".join(best.text.split())
+    title_lines = _surrounding_lines(best, [line for line in candidates if line.font_size == best.font_size])
+    return " ".join(join_lines(title_lines if len(title_lines) <= MAX_TITLE_LINES else [best]).split())
+
+
+def _surrounding_lines(line: TextLine, lines: list[TextLine]) -> list[TextLine]:
+    """Return the run of closely spaced lines that contains the given one."""
+    ordered = sorted(lines, key=lambda other: (other.top, other.left))
+    start = end = ordered.index(line)
+    while start > 0 and not starts_new_paragraph(ordered[start - 1], ordered[start]):
+        start -= 1
+    while end + 1 < len(ordered) and not starts_new_paragraph(ordered[end], ordered[end + 1]):
+        end += 1
+    return ordered[start : end + 1]
 
 
 def _is_page_number(line: TextLine) -> bool:

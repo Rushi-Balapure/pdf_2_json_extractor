@@ -46,6 +46,18 @@ def test_top_edge_text_can_be_a_title():
     assert visual_title(lines, 600, 800) == "Top Edge Title"
 
 
+def test_joins_a_title_that_wraps():
+    """All lines of a wrapped title should be returned, and nothing else of that size."""
+    lines = [
+        _line("Journal", 20, 72, 20, 150),
+        _line("A long title that needs", 20, 72, 100, 400),
+        _line("more than one line", 20, 72, 126, 300),
+        _line("Body", 12, 72, 160, 300),
+    ]
+
+    assert visual_title(lines, 600, 800) == "A long title that needs more than one line"
+
+
 def test_page_without_text_is_untitled():
     """The fallback title should be stable."""
     assert visual_title([], 600, 800) == "Untitled Document"

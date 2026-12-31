@@ -107,3 +107,38 @@ class TestBooleanEnvironment:
 
         with pytest.raises(ConfigError, match="PDF_TO_JSON_DETECT_COLUMNS"):
             Config()
+
+
+class TestHeadings:
+    """Headings and titles as a reader would name them."""
+
+    def test_sample_paper_outline(self, real_pdf_path: Path):
+        """The outline should hold whole headings and no running text."""
+        result = extract_pdf_to_dict(real_pdf_path)
+        outline = [section["title"] for section in result["sections"] if section["level"].startswith("H")]
+
+        assert result["title"] == "Layout-aware text extraction from full-text PDF of scientific articles"
+        assert outline[0] == result["title"]
+        assert outline[2:] == [
+            "Abstract",
+            "Background and motivation",
+            "Implementation",
+            "Results",
+            "Discussion",
+            "Related work",
+            "Conclusion & future work",
+            "Software verification",
+            "Availability and requirements",
+            "Endnotes",
+            "Additional files",
+        ]
+
+    def test_prose_slightly_larger_than_body_text_stays_a_paragraph(self, real_pdf_path: Path):
+        """An abstract set 2% larger than the body is still running text."""
+        sections = extract_pdf_to_dict(real_pdf_path)["sections"]
+        abstract = next(section for section in sections if section["title"] == "Abstract")
+
+        text = " ".join(abstract["paragraphs"])
+        assert text.startswith("Background: The Portable Document Format (PDF) is the most commonly used")
+        assert "for use in text mining applications. Results: Our paper describes" in text
+        assert text.endswith("available at http://code.google.com/p/lapdftext/.")

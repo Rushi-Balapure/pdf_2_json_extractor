@@ -2,13 +2,14 @@
 Text lines, the unit that layout, heading and paragraph detection work on.
 """
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from typing import Any, NamedTuple
 
 import pymupdf
 
 BOLD_LINE_RATIO = 0.8
 PARAGRAPH_GAP_RATIO = 0.8
+SOFT_HYPHEN = "\u00ad"
 
 
 class TextLine(NamedTuple):
@@ -68,6 +69,7 @@ def starts_new_paragraph(previous: TextLine, line: TextLine) -> bool:
     return line.top - previous.bottom > line.font_size * PARAGRAPH_GAP_RATIO
 
 
-def join_lines(lines: Iterable[TextLine]) -> str:
+def join_lines(lines: Sequence[TextLine]) -> str:
     """Join lines into running text, closing words split at a soft hyphen."""
-    return " ".join([line.text for line in lines]).replace("\u00ad ", "")
+    parts = [line.text[:-1] if line.text.endswith(SOFT_HYPHEN) else f"{line.text} " for line in lines[:-1]]
+    return "".join([*parts, lines[-1].text])

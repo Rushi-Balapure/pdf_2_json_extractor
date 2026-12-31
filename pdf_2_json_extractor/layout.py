@@ -117,14 +117,25 @@ def _split_at_gutters(lines: list[TextLine], gutters: list[_Edge]) -> list[Flow]
 
     full_width: Flow = []
     in_columns: list[tuple[int, TextLine]] = []
-    for line in lines:
-        gap = max(top - line.bottom, line.top - bottom)
-        is_margin_text = id(line) not in aligned and gap > MARGIN_GAP_RATIO * (line.bottom - line.top)
-        if is_margin_text or any(_crosses(line, gutter) for gutter in gutters):
-            full_width.append(line)
-        else:
-            in_columns.append((sum(_reaches_past(line, gutter) for gutter in gutters), line))
+    above: TextLine | None = None  # the line crossing a gutter in the previous row
+    for row in _group_rows(lines):
+        crossing = [line for line in row if any(_crosses(line, gutter) for gutter in gutters)]
+        for line in row:
+            gap = max(top - line.bottom, line.top - bottom)
+            is_margin_text = id(line) not in aligned and gap > MARGIN_GAP_RATIO * (line.bottom - line.top)
+            is_block_end = above is not None and len(row) == 1 and _continues(above, line)
+            if is_margin_text or is_block_end or line in crossing:
+                full_width.append(line)
+            else:
+                in_columns.append((sum(_reaches_past(line, gutter) for gutter in gutters), line))
+        above = crossing[-1] if crossing else None
     return _order_flows(in_columns, full_width)
+
+
+def _continues(above: TextLine, line: TextLine) -> bool:
+    """Return whether a line looks like the next line of the block above it."""
+    is_same_style = line.font_size == above.font_size and abs(line.left - above.left) <= EDGE_TOLERANCE
+    return is_same_style and line.top - above.bottom <= line.font_size * SEPARATOR_GAP_RATIO
 
 
 def _order_flows(in_columns: list[tuple[int, TextLine]], full_width: Flow) -> list[Flow]:
@@ -161,13 +172,18 @@ def _column_flows(in_columns: list[tuple[int, TextLine]]) -> list[Flow]:
 
 def _sort_rows(lines: list[TextLine]) -> Flow:
     """Sort lines from top to bottom, and left to right where they share a row."""
+    return [line for row in _group_rows(lines) for line in row]
+
+
+def _group_rows(lines: list[TextLine]) -> list[Flow]:
+    """Group lines that overlap vertically by at least half their height."""
     rows: list[Flow] = []
     for line in sorted(lines, key=lambda line: (line.top, line.left)):
         if rows and line.top < min(_middle(rows[-1][0]), _middle(rows[-1][-1])):
             rows[-1].append(line)
         else:
             rows.append([line])
-    return [line for row in rows for line in sorted(row, key=lambda line: line.left)]
+    return [sorted(row, key=lambda line: line.left) for row in rows]
 
 
 def _middle(line: TextLine) -> float:

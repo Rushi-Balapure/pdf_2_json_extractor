@@ -1,5 +1,6 @@
 """Tests for the visual reading order of lines on a page."""
 
+import random
 from pathlib import Path
 
 import pytest
@@ -288,6 +289,27 @@ class TestMultiColumnOrdering:
             "footer",
         ]
 
+    def test_short_last_line_stays_with_its_full_width_block(self):
+        """The end of a wide paragraph may be too short to reach the gutter."""
+        lines = [self._line("wide-1", 50, 200, 540), self._line("wide-2", 50, 214, 540), self._line("end.", 50, 228, 80)]
+        for top in (100, 114, 260, 274):
+            lines += [self._line(f"left-{top}", 50, top, 290), self._line(f"right-{top}", 310, top, 540)]
+
+        ordered = order_lines(lines, 600)
+
+        assert [line.text for line in ordered[4:7]] == ["wide-1", "wide-2", "end."]
+        assert len({line.flow for line in ordered[4:7]}) == 1
+
+    def test_column_directly_below_a_full_width_line_stays_a_column(self):
+        """A line with a neighbor in the next column is not the end of a wide block."""
+        lines = [self._line("wide", 50, 100, 540)]
+        for top in (114, 128, 142):
+            lines += [self._line(f"left-{top}", 50, top, 290), self._line(f"right-{top}", 310, top, 540)]
+
+        ordered = [line.text for line in order_lines(lines, 600)]
+
+        assert ordered == ["wide", "left-114", "left-128", "left-142", "right-114", "right-128", "right-142"]
+
     def test_short_centered_heading_separates_columns(self):
         """A heading centered over the gutter should split the columns around it."""
         lines = [self._line("Results", 295, 150, 345)]
@@ -304,6 +326,22 @@ class TestMultiColumnOrdering:
         lines = [self._line("third", 330, 99.6), self._line("first", 50, 100.4), self._line("second", 190, 100.0)]
 
         assert [line.text for line in order_lines(lines, 600)] == ["first", "second", "third"]
+
+
+@pytest.mark.parametrize("seed", range(25))
+def test_ordering_never_loses_or_repeats_lines(seed: int):
+    """Whatever the layout, the result must be a permutation of the input."""
+    rng = random.Random(seed)
+    edges = [rng.uniform(20, 500) for _ in range(rng.randint(1, 5))]
+    lines = []
+    for number in range(rng.randint(0, 80)):
+        left, top = rng.choice(edges) + rng.choice([0, 0, 0, 8]), rng.uniform(0, 780)
+        lines.append(TextLine(0, str(number), 10.0, left, top, left + rng.uniform(5, 520), top + 12))
+
+    ordered = order_lines(lines, 600)
+
+    assert sorted(line.text for line in ordered) == sorted(line.text for line in lines)
+    assert [line.flow for line in ordered] == sorted(line.flow for line in ordered)
 
 
 @pytest.mark.parametrize(

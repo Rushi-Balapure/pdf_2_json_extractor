@@ -104,11 +104,9 @@ class PDFStructureExtractor:
 
     def _analyze_fonts(self, reader: PageReader) -> tuple[dict[float, int], dict[float, str]]:
         """Measure font sizes in the first pages and rank those used for headings."""
-        chars_by_size = reader.count_fonts(self.config.MAX_PAGES_FOR_FONT_ANALYSIS)
-        heading_levels = rank_heading_sizes(
-            chars_by_size, self.config.MIN_HEADING_FREQUENCY, self.config.MAX_HEADING_LEVELS
-        )
-        return dict(chars_by_size), heading_levels
+        usage = reader.measure_fonts(self.config.MAX_PAGES_FOR_FONT_ANALYSIS)
+        heading_levels = rank_heading_sizes(usage, self.config.MIN_HEADING_FREQUENCY, self.config.MAX_HEADING_LEVELS)
+        return dict(usage.chars), heading_levels
 
     def _iter_lines(self, reader: PageReader) -> Iterator[TextLine]:
         """Yield the lines of every page in reading order, one page at a time."""
@@ -125,30 +123,35 @@ class PDFStructureExtractor:
         return level
 
     def _build_sections(self, lines: Iterable[TextLine], heading_levels: dict[float, str]) -> list[dict[str, Any]]:
-        """Group lines into sections while buffering only the current paragraph."""
+        """Group lines into sections while buffering only the current heading or paragraph."""
         sections: list[dict[str, Any]] = []
-        paragraph: list[TextLine] = []
-        previous: TextLine | None = None
+        group: list[TextLine] = []
+        group_level: str | None = None
         for line in lines:
+            previous = group[-1] if group else None
             level = self._classify_line(line, heading_levels, previous)
-            if paragraph and (level or starts_new_paragraph(paragraph[-1], line)):
-                self._append_paragraph(sections, paragraph)
-                paragraph = []
-            if level:
-                sections.append(self._new_section(level, line))
-            else:
-                paragraph.append(line)
-            previous = line
-        if paragraph:
-            self._append_paragraph(sections, paragraph)
+            if previous and (
+                level != group_level
+                or starts_new_paragraph(previous, line)
+                or (level and line.font_size != previous.font_size)
+            ):
+                self._append_group(sections, group_level, group)
+                group = []
+            group.append(line)
+            group_level = level
+        if group:
+            self._append_group(sections, group_level, group)
         return sections
 
-    def _new_section(self, level: str, heading: TextLine) -> dict[str, Any]:
-        """Start the section below a heading."""
-        section: dict[str, Any] = {"level": level, "title": heading.text, "paragraphs": []}
+    def _append_group(self, sections: list[dict[str, Any]], level: str | None, group: list[TextLine]) -> None:
+        """Turn consecutive lines into a new section or into a paragraph of the last one."""
+        if level is None:
+            self._append_paragraph(sections, group)
+            return
+        section: dict[str, Any] = {"level": level, "title": join_lines(group), "paragraphs": []}
         if self.config.INCLUDE_PAGE_NUMBERS:
-            section["page"] = heading.page + 1
-        return section
+            section["page"] = group[0].page + 1
+        sections.append(section)
 
     def _append_paragraph(self, sections: list[dict[str, Any]], paragraph: list[TextLine]) -> None:
         """Add a paragraph to the last section, opening one for text before any heading."""
