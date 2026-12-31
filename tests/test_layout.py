@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from pdf_2_json_extractor import Config, PDFStructureExtractor
 from pdf_2_json_extractor.layout import order_lines
 from pdf_2_json_extractor.lines import TextLine
@@ -223,3 +225,134 @@ class TestMultiColumnOrdering:
         text = " ".join(paragraph for section in result["sections"] for paragraph in section["paragraphs"])
 
         assert text.index("RIGHT-3") < text.index("LEFT-1")
+
+    def test_stray_line_right_of_the_last_column_is_harmless(self):
+        """A page number beside the header must not disable column detection."""
+        lines = [self._line("page-number", 480, 40, 540)]
+        for index in range(3):
+            lines.append(self._line(f"right-{index}", 330, 100 + 20 * index, 540))
+            lines.append(self._line(f"left-{index}", 50, 100 + 20 * index, 290))
+
+        body = [line.text for line in order_lines(lines, 600) if line.text != "page-number"]
+
+        assert body == ["left-0", "left-1", "left-2", "right-0", "right-1", "right-2"]
+
+    def test_table_inside_a_column_does_not_bridge_the_gutter(self):
+        """Table cells spread over one column must not chain it to the next."""
+        lines = [self._line(f"right-{index}", 310, 100 + 14 * index, 550) for index in range(12)]
+        lines += [self._line(f"left-{index}", 50, 100 + 14 * index, 290) for index in range(6)]
+        for row in range(6):
+            top = 190 + 14 * row
+            lines += [self._line(f"cell-{row}-{col}", 60 + 55 * col, top, 85 + 55 * col) for col in range(5)]
+
+        ordered = [line.text for line in order_lines(lines, 600)]
+
+        assert ordered[:6] == [f"left-{index}" for index in range(6)]
+        assert ordered[6:11] == [f"cell-0-{col}" for col in range(5)]
+        assert ordered[-12:] == [f"right-{index}" for index in range(12)]
+
+    def test_outdented_box_stays_in_its_column(self):
+        """A box hanging slightly over the gutter is not full-width text."""
+        lines = [self._line(f"left-{index}", 50, 100 + 20 * index, 290) for index in range(6)]
+        lines += [self._line("box-0", 310, 140, 400), self._line("box-1", 310, 160, 400)]
+        lines += [self._line(f"right-{index}", 322, 180 + 20 * index, 540) for index in range(3)]
+
+        ordered = [line.text for line in order_lines(lines, 600)]
+
+        assert ordered == [*(f"left-{index}" for index in range(6)), "box-0", "box-1", "right-0", "right-1", "right-2"]
+
+    def test_list_labels_belong_to_the_column_they_introduce(self):
+        """Hanging reference numbers start left of the text most lines align to."""
+        lines = [self._line(f"left-{index}", 50, 100 + 20 * index, 290) for index in range(4)]
+        for index in range(4):
+            lines.append(self._line(f"text-{index}", 322, 100 + 20 * index, 540))
+        lines += [self._line("1.", 306, 100, 312), self._line("2.", 306, 140, 312)]
+
+        ordered = [line.text for line in order_lines(lines, 600)]
+
+        assert ordered[:4] == ["left-0", "left-1", "left-2", "left-3"]
+        assert ordered[4:] == ["1.", "text-0", "text-1", "2.", "text-2", "text-3"]
+
+    def test_unaligned_line_next_to_a_column_is_not_a_footer(self):
+        """Only text set apart from the columns is margin text."""
+        lines = [self._line(f"left-{index}", 50, 100 + 14 * index, 290) for index in range(6)]
+        lines += [self._line(f"right-{index}", 322, 100 + 14 * index, 540) for index in range(5)]
+        lines += [self._line("left-end", 64, 184, 290), self._line("footer", 200, 260, 290)]
+
+        ordered = [line.text for line in order_lines(lines, 600)]
+
+        assert ordered == [
+            *(f"left-{index}" for index in range(6)),
+            "left-end",
+            *(f"right-{index}" for index in range(5)),
+            "footer",
+        ]
+
+    def test_short_centered_heading_separates_columns(self):
+        """A heading centered over the gutter should split the columns around it."""
+        lines = [self._line("Results", 295, 150, 345)]
+        for top in (100, 120, 180, 200):
+            lines += [self._line(f"right-{top}", 320, top, 540), self._line(f"left-{top}", 50, top, 300)]
+
+        ordered = [line.text for line in order_lines(lines, 600)]
+
+        assert ordered[4] == "Results"
+        assert ordered[:4] == ["left-100", "left-120", "right-100", "right-120"]
+
+    def test_fragments_of_one_row_are_read_left_to_right(self):
+        """Slightly different baselines on one row should not reorder it."""
+        lines = [self._line("third", 330, 99.6), self._line("first", 50, 100.4), self._line("second", 190, 100.0)]
+
+        assert [line.text for line in order_lines(lines, 600)] == ["first", "second", "third"]
+
+
+@pytest.mark.parametrize(
+    ("page", "phrases"),
+    [
+        (
+            1,
+            [
+                "Background and",
+                "The field of Biomedical Natural Language Processing",
+                "Gene-Disease-Phenotype",
+                "relations [6]",
+                "Given the ubiquity",
+            ],
+        ),
+        (
+            5,
+            [
+                "Precision, Recall and F1 scores are averaged across all",
+                "able in many applications of BioNLP, especially those",
+                "Per-section Precision",
+                "Macro Average",
+                "contributing to biocuration",
+                "LA-PDFText is designed to be a baseline system",
+            ],
+        ),
+        (
+            8,
+            [
+                "are 0.532 and 0.632",
+                "Since the introduction of Portable Document Format",
+                "separates the segmentation and classification phases",
+                "One recent effort aimed at recovering",
+                "LA-PDFText is built using non-commercial",
+            ],
+        ),
+    ],
+)
+def test_two_column_paper_is_read_column_by_column(real_pdf_path: Path, page: int, phrases: list[str]):
+    """Real pages with headers, tables and mixed widths should read in print order."""
+    result = PDFStructureExtractor(Config(INCLUDE_PAGE_NUMBERS=True)).extract_text_with_structure(real_pdf_path)
+    parts: list[str] = []
+    for section in result["sections"]:
+        if section.get("page") == page:
+            parts.append(section["title"])
+        parts.extend(paragraph["text"] for paragraph in section["paragraphs"] if paragraph["page"] == page)
+    text = " ".join(parts)
+
+    positions = [text.find(phrase) for phrase in phrases]
+
+    assert -1 not in positions
+    assert positions == sorted(positions)

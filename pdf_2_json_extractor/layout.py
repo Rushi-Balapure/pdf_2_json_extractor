@@ -1,119 +1,174 @@
 """
 Visual reading order for the text lines of one page.
+
+Columns are found through their gutters: a position where many lines start and that
+hardly any line crosses. Lines that do cross a gutter, such as titles and wide tables,
+separate the columns above them from the columns below.
 """
 
+from typing import NamedTuple
+
 from .lines import TextLine
+
+MIN_COLUMN_PITCH_RATIO = 0.18  # of the page width; closer starts are indents or list labels
+MIN_COLUMN_PITCH = 36.0
+MIN_COLUMN_LINES = 2
+MIN_COLUMN_DENSITY = 0.15  # share of its height a column fills with text
+MAX_CROSSING_RATIO = 0.5  # lines crossing a gutter, per line starting at it
+MAX_OUTDENT = 36.0  # how far labels and boxes may start left of a column's main edge
+MARGIN_GAP_RATIO = 2.0  # distance of headers and footers from the columns, in line heights
+EDGE_TOLERANCE = 2.0
+SEPARATOR_GAP_RATIO = 0.8
+MIN_SEPARATOR_FONT_SIZE = 10.0
 
 Flow = list[TextLine]
 
 
+class _Edge(NamedTuple):
+    """Lines that start at the same horizontal position."""
+
+    start: float
+    top: float
+    bottom: float
+    lines: Flow
+
+    @property
+    def is_dense(self) -> bool:
+        """Return whether the lines form a block rather than scattered remarks."""
+        filled = sum(line.bottom - line.top for line in self.lines)
+        return len(self.lines) >= MIN_COLUMN_LINES and filled >= MIN_COLUMN_DENSITY * (self.bottom - self.top)
+
+
 def order_lines(lines: list[TextLine], page_width: float) -> list[TextLine]:
     """Return lines in reading order, numbering the flow each one belongs to."""
-    flows = _split_into_flows(lines, page_width)
+    gutters = _find_gutters(lines, max(page_width * MIN_COLUMN_PITCH_RATIO, MIN_COLUMN_PITCH))
+    flows = _split_at_gutters(lines, gutters) if gutters else [_sort_rows(lines)]
     return [line._replace(flow=number) for number, flow in enumerate(flows) for line in flow]
 
 
-def _split_into_flows(lines: list[TextLine], page_width: float) -> list[Flow]:
-    clusters = _cluster_line_starts(lines, page_width)
-    columns = _select_column_clusters(clusters)
-    if len(columns) < 2:
-        return [sorted(lines, key=_position)]
-
-    centers = [sum(line.left for line in column) / len(column) for column in columns]
-    boundaries = []
-    for index in range(len(columns) - 1):
-        next_left = min(line.left for line in columns[index + 1])
-        rights = sorted(line.right for line in columns[index] if line.right < next_left)
-        right_edge = rights[(len(rights) - 1) // 2] if rights else centers[index]
-        boundaries.append((right_edge + next_left) / 2)
-    column_ids = {id(line) for column in columns for line in column}
-    selected = {id(column) for column in columns}
-    rejected_ids = {
-        id(line) for cluster in clusters if id(cluster) not in selected and len(cluster) >= 2 for line in cluster
-    }
-    column_top = min(line.top for column in columns for line in column)
-    column_bottom = max(line.bottom for column in columns for line in column)
-    full_width: list[TextLine] = []
-    in_columns: list[tuple[int, TextLine]] = []
-    for line in lines:
-        outside = id(line) not in column_ids and (line.top < column_top or line.top > column_bottom)
-        if id(line) in rejected_ids or outside or any(line.left < edge < line.right for edge in boundaries):
-            full_width.append(line)
-        else:
-            column = min(range(len(centers)), key=lambda index: abs(line.left - centers[index]))
-            in_columns.append((column, line))
-    return _order_flows(in_columns, full_width)
+def _find_gutters(lines: list[TextLine], min_pitch: float) -> list[_Edge]:
+    """Find where columns after the first one start, trying the most used edges first."""
+    gutters: list[_Edge] = []
+    edges = _group_left_edges(lines)
+    for edge in sorted((edge for edge in edges if edge.is_dense), key=lambda edge: len(edge.lines), reverse=True):
+        if all(abs(edge.start - gutter.start) >= min_pitch for gutter in gutters) and _is_gutter(
+            edge, lines, gutters, min_pitch
+        ):
+            gutters.append(_include_outdents(edge, edges, lines))
+    return sorted(gutters)
 
 
-def _select_column_clusters(clusters: list[Flow]) -> list[Flow]:
-    candidates = [
-        cluster
-        for index, cluster in enumerate(clusters)
-        if len(cluster) >= 2 and _density(cluster) >= 0.15 and not _spans_right(index, clusters)
-    ]
-    return [
-        cluster
-        for cluster in candidates
-        if any(other is not cluster and _overlap(cluster, other) >= 10.0 for other in candidates)
-    ]
-
-
-def _spans_right(index: int, clusters: list[Flow]) -> bool:
-    if index == 0 or index == len(clusters) - 1:
-        return False
-    rights = sorted(line.right for line in clusters[index])
-    return rights[(len(rights) - 1) // 2] >= min(line.left for line in clusters[index + 1])
-
-
-def _density(lines: Flow) -> float:
-    top = min(line.top for line in lines)
-    bottom = max(line.bottom for line in lines)
-    return sum(line.bottom - line.top for line in lines) / (bottom - top) if bottom > top else 0.0
-
-
-def _overlap(left: Flow, right: Flow) -> float:
-    top = max(min(line.top for line in left), min(line.top for line in right))
-    bottom = min(max(line.bottom for line in left), max(line.bottom for line in right))
-    return max(bottom - top, 0.0)
-
-
-def _cluster_line_starts(lines: list[TextLine], page_width: float) -> list[Flow]:
-    clusters: list[Flow] = []
-    threshold = max(page_width * 0.18, 36.0)
-    for line in sorted(lines, key=lambda line: line.left):
-        if clusters and line.left - clusters[-1][-1].left <= threshold:
-            clusters[-1].append(line)
-        else:
-            clusters.append([line])
-    return clusters
-
-
-def _order_flows(in_columns: list[tuple[int, TextLine]], full_width: list[TextLine]) -> list[Flow]:
-    flows: list[Flow] = []
-    remaining = in_columns
-    for group in _group_full_width(full_width):
-        flows.extend(_column_flows([item for item in remaining if item[1].top < group[0].top]))
-        flows.append(group)
-        remaining = [item for item in remaining if item[1].top >= group[0].top]
-    return [*flows, *_column_flows(remaining)]
-
-
-def _group_full_width(lines: list[TextLine]) -> list[Flow]:
+def _group_left_edges(lines: list[TextLine]) -> list[_Edge]:
+    """Group lines whose left edges coincide within the tolerance."""
     groups: list[Flow] = []
-    for line in sorted(lines, key=_position):
-        if groups and line.top - groups[-1][-1].bottom <= max(line.font_size, 10.0) * 0.8:
+    for line in sorted(lines, key=lambda line: line.left):
+        if groups and line.left - groups[-1][0].left <= EDGE_TOLERANCE:
             groups[-1].append(line)
         else:
             groups.append([line])
-    return groups
-
-
-def _column_flows(lines: list[tuple[int, TextLine]]) -> list[Flow]:
     return [
-        sorted((line for index, line in lines if index == column), key=_position)
-        for column in sorted({index for index, _ in lines})
+        _Edge(group[0].left, min(line.top for line in group), max(line.bottom for line in group), group)
+        for group in groups
     ]
 
 
-def _position(line: TextLine) -> tuple[float, float]:
-    return line.top, line.left
+def _is_gutter(edge: _Edge, lines: list[TextLine], gutters: list[_Edge], min_pitch: float) -> bool:
+    """Return whether an edge has text beside it on the left and is rarely crossed."""
+    left_side = [
+        line for line in lines if not _reaches_past(line, edge) and edge.start - line.left >= min_pitch
+    ]
+    if len(left_side) < MIN_COLUMN_LINES:
+        return False
+    if not any(line.top < edge.bottom and line.bottom > edge.top for line in left_side):
+        return False
+    # Judge every further gutter over the full height of the columns found so far. This
+    # rejects the cells of a table that sits inside one of those columns.
+    top = min(other.top for other in (edge, *gutters))
+    bottom = max(other.bottom for other in (edge, *gutters))
+    crossing = sum(_crosses(line, edge) and line.top < bottom and line.bottom > top for line in lines)
+    return crossing <= MAX_CROSSING_RATIO * len(edge.lines)
+
+
+def _include_outdents(gutter: _Edge, edges: list[_Edge], lines: list[TextLine]) -> _Edge:
+    """Move a gutter left past list labels and boxes that start before the main text."""
+    crossing = sum(_crosses(line, gutter) for line in lines)
+    for edge in edges:
+        is_near = gutter.start - MAX_OUTDENT <= edge.start < gutter.start
+        if is_near and len(edge.lines) >= MIN_COLUMN_LINES and sum(_crosses(line, edge) for line in lines) <= crossing:
+            return gutter._replace(start=edge.start)
+    return gutter
+
+
+def _crosses(line: TextLine, edge: _Edge) -> bool:
+    return line.left < edge.start - EDGE_TOLERANCE and _reaches_past(line, edge)
+
+
+def _reaches_past(line: TextLine, edge: _Edge) -> bool:
+    return line.right > edge.start + EDGE_TOLERANCE
+
+
+def _split_at_gutters(lines: list[TextLine], gutters: list[_Edge]) -> list[Flow]:
+    """Assign lines to columns and order them around the full-width lines."""
+    first_column = [line for line in lines if not _reaches_past(line, gutters[0])]
+    edges = [max(_group_left_edges(first_column), key=lambda edge: len(edge.lines)), *gutters]
+    aligned = {id(line) for edge in edges for line in edge.lines}
+    top = min(edge.top for edge in edges)
+    bottom = max(edge.bottom for edge in edges)
+
+    full_width: Flow = []
+    in_columns: list[tuple[int, TextLine]] = []
+    for line in lines:
+        gap = max(top - line.bottom, line.top - bottom)
+        is_margin_text = id(line) not in aligned and gap > MARGIN_GAP_RATIO * (line.bottom - line.top)
+        if is_margin_text or any(_crosses(line, gutter) for gutter in gutters):
+            full_width.append(line)
+        else:
+            in_columns.append((sum(_reaches_past(line, gutter) for gutter in gutters), line))
+    return _order_flows(in_columns, full_width)
+
+
+def _order_flows(in_columns: list[tuple[int, TextLine]], full_width: Flow) -> list[Flow]:
+    """Read the columns above each full-width block, the block, then what follows."""
+    flows: list[Flow] = []
+    remaining = in_columns
+    for block in _group_full_width(full_width):
+        block_top = min(line.top for line in block)
+        flows.extend(_column_flows([item for item in remaining if item[1].top < block_top]))
+        flows.append(block)
+        remaining = [item for item in remaining if item[1].top >= block_top]
+    return [*flows, *_column_flows(remaining)]
+
+
+def _group_full_width(lines: Flow) -> list[Flow]:
+    """Keep adjacent full-width lines together so they can form one paragraph."""
+    blocks: list[Flow] = []
+    for line in _sort_rows(lines):
+        max_gap = max(line.font_size, MIN_SEPARATOR_FONT_SIZE) * SEPARATOR_GAP_RATIO
+        if blocks and line.top - blocks[-1][-1].bottom <= max_gap:
+            blocks[-1].append(line)
+        else:
+            blocks.append([line])
+    return blocks
+
+
+def _column_flows(in_columns: list[tuple[int, TextLine]]) -> list[Flow]:
+    """Return the lines of each column, left column first."""
+    return [
+        _sort_rows([line for index, line in in_columns if index == column])
+        for column in sorted({index for index, _ in in_columns})
+    ]
+
+
+def _sort_rows(lines: list[TextLine]) -> Flow:
+    """Sort lines from top to bottom, and left to right where they share a row."""
+    rows: list[Flow] = []
+    for line in sorted(lines, key=lambda line: (line.top, line.left)):
+        if rows and line.top < min(_middle(rows[-1][0]), _middle(rows[-1][-1])):
+            rows[-1].append(line)
+        else:
+            rows.append([line])
+    return [line for row in rows for line in sorted(row, key=lambda line: line.left)]
+
+
+def _middle(line: TextLine) -> float:
+    return (line.top + line.bottom) / 2
