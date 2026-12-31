@@ -4,7 +4,8 @@ Document title detection.
 
 from collections.abc import Iterable, Mapping
 
-from .lines import TextLine, join_lines, starts_new_paragraph
+from .headings import continues_heading
+from .lines import TextLine, join_lines
 
 UNTITLED = "Untitled Document"
 MAX_TITLE_LINES = 4  # longer runs of equally large lines are running text
@@ -27,16 +28,18 @@ def visual_title(lines: Iterable[TextLine], page_width: float, page_height: floa
         return UNTITLED
     best = max(candidates, key=lambda line: (line.font_size, _tie_break(line, page_width, page_height)))
     title_lines = _surrounding_lines(best, [line for line in candidates if line.font_size == best.font_size])
-    return " ".join(join_lines(title_lines if len(title_lines) <= MAX_TITLE_LINES else [best]).split())
+    stands_out = any(line.font_size < best.font_size for line in candidates)
+    is_title = stands_out and len(title_lines) <= MAX_TITLE_LINES
+    return " ".join(join_lines(title_lines if is_title else [best]).split())
 
 
 def _surrounding_lines(line: TextLine, lines: list[TextLine]) -> list[TextLine]:
     """Return the run of closely spaced lines that contains the given one."""
     ordered = sorted(lines, key=lambda other: (other.top, other.left))
     start = end = ordered.index(line)
-    while start > 0 and not starts_new_paragraph(ordered[start - 1], ordered[start]):
+    while start > 0 and continues_heading(ordered[start - 1], ordered[start]):
         start -= 1
-    while end + 1 < len(ordered) and not starts_new_paragraph(ordered[end], ordered[end + 1]):
+    while end + 1 < len(ordered) and continues_heading(ordered[end], ordered[end + 1]):
         end += 1
     return ordered[start : end + 1]
 

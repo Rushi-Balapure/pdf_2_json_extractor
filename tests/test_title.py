@@ -58,6 +58,13 @@ def test_joins_a_title_that_wraps():
     assert visual_title(lines, 600, 800) == "A long title that needs more than one line"
 
 
+def test_does_not_join_lines_when_nothing_stands_out():
+    """With a single font size there is no title to complete, only text."""
+    lines = [_line("First line of the letter", 12, 72, 100, 300), _line("second line", 12, 72, 114, 200)]
+
+    assert visual_title(lines, 600, 800) == "First line of the letter"
+
+
 def test_page_without_text_is_untitled():
     """The fallback title should be stable."""
     assert visual_title([], 600, 800) == "Untitled Document"

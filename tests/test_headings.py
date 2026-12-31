@@ -154,6 +154,18 @@ class TestWrappedHeadings:
         """A new size, gap, page or column starts a new heading."""
         assert self._titles(self._line("One", 18.0, 100), second) == ["One", "Other"]
 
+    def test_numbered_headings_stay_separate(self):
+        """A section number starts a new heading even right below another one."""
+        lines = [self._line("2 Methods", 18.0, 100), self._line("2.1 Data", 18.0, 122), self._line("and tools", 18.0, 144)]
+
+        assert self._titles(*lines) == ["2 Methods", "2.1 Data and tools"]
+
+    def test_number_inside_a_wrapped_heading_does_not_split_it(self):
+        """Only a heading that is itself numbered is followed by a numbered one."""
+        lines = [self._line("Results of phases", 18.0, 100), self._line("2 and 3", 18.0, 122)]
+
+        assert self._titles(*lines) == ["Results of phases 2 and 3"]
+
     def test_heading_after_body_text_is_separate(self):
         """Only directly consecutive heading lines belong together."""
         lines = [self._line("One", 18.0, 100), self._line("Body", 10.0, 120), self._line("Two", 18.0, 132)]

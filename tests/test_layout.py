@@ -321,6 +321,17 @@ class TestMultiColumnOrdering:
         assert ordered[4] == "Results"
         assert ordered[:4] == ["left-100", "left-120", "right-100", "right-120"]
 
+    def test_page_numbers_stay_with_their_contents_entries(self):
+        """A column of numbers belongs to the rows it labels."""
+        lines = []
+        for index in range(5):
+            lines += [self._line(str(index * 7), 500, 100 + 16 * index, 512)]
+            lines += [self._line(f"Chapter {index}", 50, 100 + 16 * index, 110)]
+
+        ordered = [line.text for line in order_lines(lines, 600)]
+
+        assert ordered[:4] == ["Chapter 0", "0", "Chapter 1", "7"]
+
     def test_fragments_of_one_row_are_read_left_to_right(self):
         """Slightly different baselines on one row should not reorder it."""
         lines = [self._line("third", 330, 99.6), self._line("first", 50, 100.4), self._line("second", 190, 100.0)]

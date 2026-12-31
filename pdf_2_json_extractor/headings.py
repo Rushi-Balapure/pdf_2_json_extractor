@@ -2,15 +2,17 @@
 Heading detection from font sizes, font weight and spacing.
 """
 
+import re
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from typing import Any, NamedTuple
 
-from .lines import TextLine
+from .lines import TextLine, starts_new_paragraph
 
 MAX_BOLD_HEADING_CHARS = 80
 MAX_BOLD_HEADING_WORDS = 12
 HEADING_GAP_RATIO = 0.5
+SECTION_NUMBER = re.compile(r"\d{1,2}(\.\d{1,2})*\.?\s")
 MAX_HEADING_BLOCK_CHARS = 200  # sizes with longer text blocks on average are running text
 
 
@@ -47,6 +49,13 @@ def rank_heading_sizes(usage: FontUsage, min_frequency: float, max_levels: int) 
         if size > body_size and chars > min_chars and chars <= MAX_HEADING_BLOCK_CHARS * usage.blocks[size]
     ]
     return {size: f"H{min(rank, max_levels)}" for rank, size in enumerate(sorted(sizes, reverse=True), start=1)}
+
+
+def continues_heading(previous: TextLine, line: TextLine) -> bool:
+    """Return whether a heading line is the wrapped remainder of the one above it."""
+    if line.font_size != previous.font_size or starts_new_paragraph(previous, line):
+        return False
+    return not (SECTION_NUMBER.match(previous.text) and SECTION_NUMBER.match(line.text))
 
 
 def is_bold_heading(line: TextLine, previous: TextLine | None) -> bool:

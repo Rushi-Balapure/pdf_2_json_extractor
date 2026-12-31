@@ -6,12 +6,14 @@ hardly any line crosses. Lines that do cross a gutter, such as titles and wide t
 separate the columns above them from the columns below.
 """
 
+from statistics import median
 from typing import NamedTuple
 
 from .lines import TextLine
 
 MIN_COLUMN_PITCH_RATIO = 0.18  # of the page width; closer starts are indents or list labels
 MIN_COLUMN_PITCH = 36.0
+MIN_COLUMN_WIDTH_RATIO = 0.05  # of the page width; narrower text is a column of numbers in a table
 MIN_COLUMN_LINES = 2
 MIN_COLUMN_DENSITY = 0.15  # share of its height a column fills with text
 MAX_CROSSING_RATIO = 0.5  # lines crossing a gutter, per line starting at it
@@ -32,25 +34,28 @@ class _Edge(NamedTuple):
     bottom: float
     lines: Flow
 
-    @property
-    def is_dense(self) -> bool:
-        """Return whether the lines form a block rather than scattered remarks."""
+    def is_text_column(self, min_width: float) -> bool:
+        """Return whether the lines form a block of text rather than scattered remarks or numbers."""
+        if len(self.lines) < MIN_COLUMN_LINES or median(line.right - line.left for line in self.lines) < min_width:
+            return False
         filled = sum(line.bottom - line.top for line in self.lines)
-        return len(self.lines) >= MIN_COLUMN_LINES and filled >= MIN_COLUMN_DENSITY * (self.bottom - self.top)
+        return filled >= MIN_COLUMN_DENSITY * (self.bottom - self.top)
 
 
 def order_lines(lines: list[TextLine], page_width: float) -> list[TextLine]:
     """Return lines in reading order, numbering the flow each one belongs to."""
-    gutters = _find_gutters(lines, max(page_width * MIN_COLUMN_PITCH_RATIO, MIN_COLUMN_PITCH))
+    gutters = _find_gutters(lines, page_width)
     flows = _split_at_gutters(lines, gutters) if gutters else [_sort_rows(lines)]
     return [line._replace(flow=number) for number, flow in enumerate(flows) for line in flow]
 
 
-def _find_gutters(lines: list[TextLine], min_pitch: float) -> list[_Edge]:
+def _find_gutters(lines: list[TextLine], page_width: float) -> list[_Edge]:
     """Find where columns after the first one start, trying the most used edges first."""
+    min_pitch = max(page_width * MIN_COLUMN_PITCH_RATIO, MIN_COLUMN_PITCH)
     gutters: list[_Edge] = []
     edges = _group_left_edges(lines)
-    for edge in sorted((edge for edge in edges if edge.is_dense), key=lambda edge: len(edge.lines), reverse=True):
+    candidates = [edge for edge in edges if edge.is_text_column(page_width * MIN_COLUMN_WIDTH_RATIO)]
+    for edge in sorted(candidates, key=lambda edge: len(edge.lines), reverse=True):
         if all(abs(edge.start - gutter.start) >= min_pitch for gutter in gutters) and _is_gutter(
             edge, lines, gutters, min_pitch
         ):

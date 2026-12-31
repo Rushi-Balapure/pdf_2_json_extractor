@@ -12,7 +12,7 @@ import pymupdf
 
 from .config import Config
 from .exceptions import InvalidPDFError, PDFFileNotFoundError, PDFProcessingError, PdfToJsonError
-from .headings import is_bold_heading, next_heading_level, rank_heading_sizes
+from .headings import continues_heading, is_bold_heading, next_heading_level, rank_heading_sizes
 from .layout import order_lines
 from .lines import TextLine, join_lines, starts_new_paragraph
 from .pages import PageReader
@@ -130,13 +130,11 @@ class PDFStructureExtractor:
         for line in lines:
             previous = group[-1] if group else None
             level = self._classify_line(line, heading_levels, previous)
-            if previous and (
-                level != group_level
-                or starts_new_paragraph(previous, line)
-                or (level and line.font_size != previous.font_size)
-            ):
-                self._append_group(sections, group_level, group)
-                group = []
+            if previous:
+                is_continued = continues_heading(previous, line) if level else not starts_new_paragraph(previous, line)
+                if level != group_level or not is_continued:
+                    self._append_group(sections, group_level, group)
+                    group = []
             group.append(line)
             group_level = level
         if group:
