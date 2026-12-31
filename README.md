@@ -182,6 +182,22 @@ paragraph strings become objects such as `{"text": "Paragraph text", "page": 2}`
 and heading sections receive a `page` field. Internal page indexes are zero-based;
 all page numbers in public output are one-based.
 
+## Upgrading from 1.x
+
+Functions, classes, and JSON keys are unchanged, but the extracted content is not.
+Regenerate stored results and test snapshots.
+
+- **Text**: spaces between words are no longer lost, and multi-column pages are read column by column.
+- **Headings and titles**: wrapped lines are joined, and running text slightly larger than the body
+  is a paragraph instead of a series of headings. Expect fewer, longer sections.
+- **Scanned pages**: text is recognized at up to 300 dpi, and blank pages no longer need Tesseract.
+- **Command line**: with a directory as input, `-o` always names an output directory, even if only one
+  PDF is found. If `-o` is an existing directory, the result is written into it.
+- **Configuration**: misspelled boolean environment variables raise `ConfigError` instead of meaning false.
+- **Requirements**: PyMuPDF 1.25 or newer.
+
+Private methods of `PDFStructureExtractor` (names starting with `_`) were reorganized into modules.
+
 ## Development
 
 ### Installation from Source
