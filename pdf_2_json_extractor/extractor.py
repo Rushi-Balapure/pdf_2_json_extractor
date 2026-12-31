@@ -16,6 +16,9 @@ from .exceptions import InvalidPDFError, PDFFileNotFoundError, PDFProcessingErro
 
 logger = logging.getLogger(__name__)
 
+# PyMuPDF 2.x renders the page for OCR and defaults to 72 dpi, which garbles body text.
+OCR_DPI = 300
+
 
 class PDFStructureExtractor:
     """
@@ -37,6 +40,7 @@ class PDFStructureExtractor:
 
     def analyze_font_sizes(self, doc: fitz.Document) -> tuple[dict[float, int], dict[float, str]]:
         """Analyze font sizes across the document to determine heading levels."""
+        self._page_text_cache.clear()
         font_histogram: defaultdict[float, int] = defaultdict(int)
         total_chars = 0
 
@@ -113,9 +117,9 @@ class PDFStructureExtractor:
                 right_x = None
                 for span in line.get("spans", []):
                     text = span.get("text", "")
-                    if not text or not text.strip():
-                        continue
                     text_parts.append(text)
+                    if not text.strip():
+                        continue
                     char_count = len(text.strip())
                     total_chars += char_count
                     if int(span.get("flags", 0)) & fitz.TEXT_FONT_BOLD:
@@ -130,9 +134,9 @@ class PDFStructureExtractor:
                         right_x = span_right if right_x is None else max(right_x, span_right)
                         top_y = span_top if top_y is None else min(top_y, span_top)
                         bottom_y = span_bottom if bottom_y is None else max(bottom_y, span_bottom)
-                if not text_parts:
+                if not total_chars:
                     continue
-                bold_ratio = bold_chars / total_chars if total_chars else 0.0
+                bold_ratio = bold_chars / total_chars
                 yield {
                     "page": page_num,
                     "text": "".join(text_parts).strip(),
@@ -329,8 +333,10 @@ class PDFStructureExtractor:
 
     def _iter_page_ocr(self, page_num: int, page: fitz.Page) -> Iterator[dict[str, Any]]:
         """Yield normalized OCR lines for one page with actionable failures."""
+        if page.get_pixmap().is_unicolor:
+            return  # A blank page has nothing to recognize.
         try:
-            textpage = page.get_textpage_ocr(language=self.config.OCR_LANGUAGE)
+            textpage = page.get_textpage_ocr(language=self.config.OCR_LANGUAGE, dpi=OCR_DPI)
         except RuntimeError as exc:
             language = self.config.OCR_LANGUAGE
             raise PDFProcessingError(

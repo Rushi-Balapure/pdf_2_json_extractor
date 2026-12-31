@@ -5,6 +5,7 @@ Real PDFs, real extraction, real results.
 """
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pymupdf as fitz
 import pytest
@@ -631,7 +632,10 @@ class TestOCRFallback:
             blocks = TestOCRFallback._blocks(self.native_text) if self.native_text else []
             return {"blocks": blocks}
 
-        def get_textpage_ocr(self, language: str) -> object:
+        def get_pixmap(self) -> SimpleNamespace:
+            return SimpleNamespace(is_unicolor=False)
+
+        def get_textpage_ocr(self, language: str, dpi: int) -> object:
             self.ocr_languages.append(language)
             return self.textpage
 
@@ -682,7 +686,7 @@ class TestOCRFallback:
         """Unavailable language packs should produce an actionable package error."""
 
         class FailingPage(self.FakePage):
-            def get_textpage_ocr(self, language: str) -> object:
+            def get_textpage_ocr(self, language: str, dpi: int) -> object:
                 raise RuntimeError("language data not found")
 
         config = Config()
