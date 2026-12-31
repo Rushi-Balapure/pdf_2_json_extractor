@@ -81,6 +81,23 @@ def test_stream_aliases_of_files_are_refused(tmp_path: Path):
     assert log.read_text(encoding="utf-8") == "earlier line\n"
 
 
+@posix_only
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("/dev/stdout", True),
+        ("/dev/fd/3", True),
+        ("/dev/../dev/fd/3", True),
+        ("/proc/self/fd/1", True),
+        ("/dev/shm/result.json", False),
+        ("/home/user/dev/fd/3", False),
+    ],
+)
+def test_stream_aliases_are_recognized_by_name(path: str, expected: bool):
+    """The same paths must be recognized whether or not the system uses symlinks."""
+    assert output._is_stream_alias(Path(path)) is expected
+
+
 def test_new_file_is_never_overwritten(tmp_path: Path):
     """Exclusive creation should keep an earlier result."""
     destination = tmp_path / "result.json"

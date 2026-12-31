@@ -4,11 +4,14 @@ JSON serialization and safe publication of output files.
 
 import json
 import os
+import re
 import secrets
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
+
+STREAM_ALIAS = re.compile(r"/dev/(stdin|stdout|stderr|fd/\d+)|/proc/.+/fd/\d+")
 
 
 def to_json(result: dict[str, Any], *, compact: bool = False) -> str:
@@ -34,8 +37,9 @@ def write_text_atomically(output_path: str | os.PathLike[str], content: str) -> 
 
 
 def _is_stream_alias(path: Path) -> bool:
-    """Return whether a path such as /dev/fd/3 links to a file this process has open."""
-    return path.is_symlink() and Path(os.path.abspath(path)).parts[1:2] in {("dev",), ("proc",)}
+    """Return whether a path such as /dev/fd/3 stands for a file a process has open."""
+    # Judged by name: these paths are symlinks on Linux but not on macOS.
+    return STREAM_ALIAS.fullmatch(os.path.abspath(path)) is not None
 
 
 def write_new_text(destination: Path, content: str) -> None:

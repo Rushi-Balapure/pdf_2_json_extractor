@@ -21,6 +21,7 @@ concurrency:
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         python-version: ['3.10', '3.11', '3.12', '3.13', '3.14', '3.15']
         os: [ubuntu-latest, macos-latest, windows-latest]
@@ -41,7 +42,7 @@ jobs:
 
     - name: Run test with Pytest
       run: |
-        pytest --cov=pdf_2_json_extractor --cov-report=xml:coverage/reports/coverage.xml --cov-report=term -xvs tests -n auto
+        pytest --cov=pdf_2_json_extractor --cov-report=xml:coverage/reports/coverage.xml --cov-report=term -vs tests -n auto
 
 
     - name: Upload coverage to Codecov
