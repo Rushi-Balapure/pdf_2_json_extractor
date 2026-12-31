@@ -482,13 +482,13 @@ class PDFStructureExtractor:
         self._append_paragraph(sections, current_section, paragraph)
         return sections
 
-    def extract_text_with_structure(self, pdf_path: str) -> dict[str, Any]:
+    def extract_text_with_structure(self, pdf_path: str | os.PathLike[str]) -> dict[str, Any]:
         """
         Extract text with hierarchical structure from PDF.
         Returns JSON format with title and outline.
 
         Args:
-            pdf_path (str): Path to the PDF file
+            pdf_path: Path to the PDF file
 
         Returns:
             Dict[str, Any]: Dictionary containing extracted PDF structure

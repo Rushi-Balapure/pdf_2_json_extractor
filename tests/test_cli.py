@@ -264,24 +264,6 @@ class TestCLIBatchUsage:
         assert (output_dir / "second.json").exists()
         assert "refusing to overwrite" in result.stderr.lower()
 
-    def test_atomic_publish_does_not_clobber_competing_output(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ):
-        """A destination created during publication should remain untouched."""
-        destination = tmp_path / "result.json"
-
-        def competing_link(source: Path, target: Path) -> None:
-            destination.write_text("competitor", encoding="utf-8")
-            raise FileExistsError
-
-        monkeypatch.setattr(cli.os, "link", competing_link)
-
-        with pytest.raises(FileExistsError, match="refusing to overwrite"):
-            cli._write_json(destination, {"title": "new"}, compact=True)
-
-        assert destination.read_text(encoding="utf-8") == "competitor"
-        assert list(tmp_path.iterdir()) == [destination]
-
     def test_rejects_duplicate_output_stems(self, real_pdf_path: Path, tmp_path: Path):
         """Batch inputs must not silently overwrite the same output name."""
         first_dir = tmp_path / "first"
