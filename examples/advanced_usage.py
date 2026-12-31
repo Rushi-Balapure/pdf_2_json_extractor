@@ -1,19 +1,24 @@
 """
 Advanced usage examples for pdf_2_json_extractor library.
+
+Run with: python advanced_usage.py document.pdf
 """
 
 import json
+import sys
 
 import pdf_2_json_extractor
 from pdf_2_json_extractor import Config, PDFStructureExtractor
 from pdf_2_json_extractor.exceptions import PdfToJsonError
+
+PDF_PATH = sys.argv[1] if len(sys.argv) > 1 else "sample.pdf"
 
 
 def example_batch_processing():
     """Example of processing multiple PDFs."""
     print("=== Batch Processing ===")
 
-    pdf_files = ["document1.pdf", "document2.pdf", "document3.pdf"]
+    pdf_files = [PDF_PATH]
     results = []
 
     for pdf_file in pdf_files:
@@ -30,8 +35,8 @@ def example_batch_processing():
             print(f"[FAIL] Failed to process {pdf_file}: {e}")
 
     # Save batch results
-    with open("batch_results.json", "w") as f:
-        json.dump(results, f, indent=2)
+    with open("batch_results.json", "w", encoding="utf-8") as f:
+        json.dump(results, f, indent=2, ensure_ascii=False)
     print("\nBatch results saved to batch_results.json")
 
 def example_heading_analysis():
@@ -39,7 +44,7 @@ def example_heading_analysis():
     print("\n=== Heading Analysis ===")
 
     try:
-        result = pdf_2_json_extractor.extract_pdf_to_dict("sample.pdf")
+        result = pdf_2_json_extractor.extract_pdf_to_dict(PDF_PATH)
 
         # Analyze heading structure
         heading_counts = {}
@@ -55,7 +60,7 @@ def example_heading_analysis():
         # Find sections with specific headings
         introduction_sections = [
             s for s in result["sections"]
-            if s.get("title", "").lower().find("introduction") != -1
+            if "introduction" in (s["title"] or "").lower()  # text before the first heading has no title
         ]
 
         print(f"\nFound {len(introduction_sections)} sections with 'introduction' in title")
@@ -68,7 +73,7 @@ def example_content_filtering():
     print("\n=== Content Filtering ===")
 
     try:
-        result = pdf_2_json_extractor.extract_pdf_to_dict("sample.pdf")
+        result = pdf_2_json_extractor.extract_pdf_to_dict(PDF_PATH)
 
         # Extract only headings
         headings = [
@@ -88,7 +93,9 @@ def example_content_filtering():
             all_paragraphs.extend(section.get("paragraphs", []))
 
         print(f"\nTotal paragraphs: {len(all_paragraphs)}")
-        print(f"Average paragraph length: {sum(len(p) for p in all_paragraphs) / len(all_paragraphs):.1f} characters")
+        if all_paragraphs:
+            average = sum(len(p) for p in all_paragraphs) / len(all_paragraphs)
+            print(f"Average paragraph length: {average:.1f} characters")
 
     except PdfToJsonError as e:
         print(f"Error: {e}")
@@ -105,7 +112,7 @@ def example_custom_extraction():
     extractor = PDFStructureExtractor(config)
 
     try:
-        result = extractor.extract_text_with_structure("academic_paper.pdf")
+        result = extractor.extract_text_with_structure(PDF_PATH)
 
         # Extract specific sections (common in academic papers)
         sections_by_type = {
@@ -117,7 +124,7 @@ def example_custom_extraction():
         }
 
         for section in result["sections"]:
-            title = section.get("title", "").lower()
+            title = (section["title"] or "").lower()
             for section_type in sections_by_type:
                 if section_type in title:
                     sections_by_type[section_type].append(section)
@@ -134,7 +141,7 @@ def example_export_formats():
     print("\n=== Export Formats ===")
 
     try:
-        result = pdf_2_json_extractor.extract_pdf_to_dict("sample.pdf")
+        result = pdf_2_json_extractor.extract_pdf_to_dict(PDF_PATH)
 
         # Export to Markdown
         markdown_content = []

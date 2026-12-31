@@ -1,9 +1,15 @@
 """
 Basic usage examples for pdf_2_json_extractor library.
+
+Run with: python basic_usage.py document.pdf
 """
+
+import sys
 
 import pdf_2_json_extractor
 from pdf_2_json_extractor.exceptions import PdfToJsonError
+
+PDF_PATH = sys.argv[1] if len(sys.argv) > 1 else "sample.pdf"
 
 
 def example_basic_extraction():
@@ -12,7 +18,7 @@ def example_basic_extraction():
 
     try:
         # Extract PDF to dictionary
-        result = pdf_2_json_extractor.extract_pdf_to_dict("sample.pdf")
+        result = pdf_2_json_extractor.extract_pdf_to_dict(PDF_PATH)
 
         print(f"Document Title: {result['title']}")
         print(f"Number of Pages: {result['stats']['page_count']}")
@@ -40,12 +46,12 @@ def example_json_output():
 
     try:
         # Extract to JSON string
-        json_output = pdf_2_json_extractor.extract_pdf_to_json("sample.pdf")
+        json_output = pdf_2_json_extractor.extract_pdf_to_json(PDF_PATH)
         print("JSON output (first 500 characters):")
         print(json_output[:500] + "...")
 
         # Save to file
-        output_file = pdf_2_json_extractor.extract_pdf_to_json("sample.pdf", "output.json")
+        output_file = pdf_2_json_extractor.extract_pdf_to_json(PDF_PATH, "output.json")
         print(f"\nSaved to file: {output_file}")
 
     except PdfToJsonError as e:
@@ -66,7 +72,7 @@ def example_custom_config():
     extractor = PDFStructureExtractor(config)
 
     try:
-        result = extractor.extract_text_with_structure("sample.pdf")
+        result = extractor.extract_text_with_structure(PDF_PATH)
         print("Processed with custom config:")
         print(f"  Font histogram: {result['font_histogram']}")
         print(f"  Heading levels: {result['heading_levels']}")

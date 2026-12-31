@@ -84,7 +84,7 @@ def test_uses_ocr_only_for_pages_without_native_text():
 
 def test_reports_ocr_language_failures():
     """Unavailable language packs should produce an actionable package error."""
-    with pytest.raises(PDFProcessingError, match="page 2.*fra"):
+    with pytest.raises(PDFProcessingError, match=r"page 2.*fra"):
         _read([FakePage(native_text="Native text"), FailingPage(native_text=None)], "fra")
 
 
@@ -93,12 +93,11 @@ def test_pages_are_released_once_they_are_read():
     pages = [FakePage(native_text=f"Page {number}") for number in range(6)]
     reader = PageReader(pages, "eng")  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
     reader.measure_fonts(max_pages=3)
-    held = [len(reader._read_ahead)]
+    held_after_analysis = len(reader._read_ahead)
+    held_while_reading = [len(reader._read_ahead) for _ in reader.iter_pages()]
 
-    for _ in reader.iter_pages():
-        held.append(len(reader._read_ahead))
-
-    assert held == [3, 2, 1, 0, 0, 0, 0]
+    assert held_after_analysis == 3
+    assert held_while_reading == [2, 1, 0, 0, 0, 0]
 
 
 def test_configured_language_reaches_the_reader(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

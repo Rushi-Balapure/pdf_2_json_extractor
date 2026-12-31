@@ -3,16 +3,16 @@
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Python Version](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://python.org)
 [![PyPI Version](https://img.shields.io/pypi/v/pdf_2_json_extractor.svg)](https://pypi.org/project/pdf_2_json_extractor/)
-[![Coverage Status](https://coveralls.io/repos/github/Rushi-Balapure/pdf_2_json_extractor/badge.svg?branch=main)](https://coveralls.io/github/Rushi-Balapure/pdf_2_json_extractor?branch=main)
+[![Coverage Status](https://codecov.io/gh/Rushi-Balapure/pdf_2_json_extractor/branch/main/graph/badge.svg)](https://codecov.io/gh/Rushi-Balapure/pdf_2_json_extractor)
 
 A high-performance Python library for extracting structured content from PDF documents with layout-aware text extraction. pdf_2_json_extractor preserves document structure including headings (H1-H6) and body text, outputting clean JSON format.
 
 ## Features
 
-- **Layout-aware extraction**: Detects document structure including headings of different levels using font size and style analysis
+- **Layout-aware extraction**: Detects headings from font sizes and reads multi-column pages column by column
 - **Multilingual support**: Preserves Unicode text layers and supports configurable Tesseract languages for scanned pages
-- **High performance**: Processes 50-page PDFs in ≤10 seconds on modern CPUs
-- **Small footprint**: Minimal dependencies, no heavy ML models used
+- **High performance**: Processes a 50-page paper in about 0.2 seconds on a desktop CPU
+- **Small footprint**: PyMuPDF is the only direct dependency, and memory use stays flat for long documents
 - **Offline operation**: No internet connectivity required to run
 - **Cross-platform**: AMD64 compatible, runs purely on CPU
 - **Easy to use**: Simple API with both programmatic and CLI interfaces
@@ -22,6 +22,15 @@ A high-performance Python library for extracting structured content from PDF doc
 ```bash
 pip install pdf_2_json_extractor
 ```
+
+PyMuPDF 1.25 or newer is required. PyMuPDF 2.x also installs ONNX Runtime and
+NumPy, which this library does not use. For a smaller install, keep PyMuPDF 1.x:
+
+```bash
+pip install pdf_2_json_extractor "pymupdf<2"
+```
+
+Scanned pages need [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html).
 
 ## Quick Start
 
@@ -66,7 +75,9 @@ Directory scans are non-recursive, match `.pdf` case-insensitively, and do not
 follow directory symlinks. Batch inputs are sorted before processing. Each
 file's status is written to stderr, processing continues after individual
 failures, and the command exits with status 1 if any file fails. Duplicate
-input stems are rejected to prevent output overwrites.
+input stems are rejected, and existing files in an output directory are never
+overwritten. `-o` names a directory when the input is a directory, when several
+files are given, or when it ends in `/` or already exists as a directory.
 
 ## JSON Output Format
 
@@ -158,8 +169,8 @@ created:
 | `PDF_TO_JSON_OCR_LANGUAGE` | `eng` | Tesseract language expression for image-only pages |
 | `PDF_TO_JSON_INCLUDE_PAGE_NUMBERS` | `false` | Emit one-based source pages for headings and paragraphs |
 
-Boolean settings accept `1`, `true`, `yes`, or `on` as true values.
-Invalid numeric values raise `ConfigError` and name the environment variable.
+Boolean settings accept `1`, `true`, `yes`, or `on` and `0`, `false`, `no`, or `off`.
+Invalid values raise `ConfigError` and name the environment variable.
 
 OCR languages use Tesseract codes and may be combined with `+`, for example
 `eng+fra`. The matching Tesseract language packs must be installed locally;
@@ -210,24 +221,28 @@ pytest
 docker build -t pdf_2_json_extractor:latest .
 
 # Run with Docker
-docker run --rm -v $(pwd)/test:/test pdf_2_json_extractor:latest /test/document.pdf
+docker run --rm -v "$(pwd)/papers:/data:ro" pdf_2_json_extractor:latest /data/1751-0473-7-7.pdf
 ```
+
+The image includes Tesseract with English and accepts the same options as the command line.
 
 ## Performance
 
-pdf_2_json_extractor is optimized for high performance:
+Measured with PyMuPDF 2.3 on an Intel Core i5-14400F, repeating the two-column paper in `papers/`:
 
-- **CPU-only processing**: No GPU requirements
-- **Streaming assembly**: Processes extracted lines page by page while retaining only the current paragraph's line state
-- **Fast extraction**: Typical processing times:
-  - 10-page document: ~1-2 seconds
-  - 50-page document: ~5-10 seconds
-  - 100-page document: ~15-25 seconds
+| Pages | Time | Peak Python memory |
+|---:|---:|---:|
+| 10 | 0.04 s | 2.5 MB |
+| 50 | 0.19 s | 2.5 MB |
+| 200 | 0.77 s | 3.1 MB |
 
-The dictionary-returning API still retains the final extracted structure in
-memory, so total memory use scales with the amount of content returned. Line
-streaming bounds intermediate extraction overhead; it does not make the final
-JSON result constant-memory.
+More than 80% of that time is spent inside MuPDF. Scanned pages are much slower,
+because each one is recognized at 300 dpi. Run `./benchmark.sh document.pdf` to
+measure your own files.
+
+Pages are processed one at a time and released afterwards, apart from the first
+`PDF_TO_JSON_MAX_PAGES_FOR_FONT_ANALYSIS` pages, which are read ahead. The
+returned dictionary still grows with the amount of text in the document.
 
 ## Supported Languages
 

@@ -126,14 +126,13 @@ class TestBoldHeadingSignal:
 class TestWrappedHeadings:
     """Test headings that continue on the next line."""
 
-    LEVELS = {18.0: "H1", 14.0: "H2"}
-
     @staticmethod
     def _line(text: str, size: float, top: float, page: int = 0, flow: int = 0) -> TextLine:
         return TextLine(page, text, size, top=top, bottom=top + size, flow=flow)
 
     def _titles(self, *lines: TextLine) -> list[str]:
-        return [section["title"] for section in PDFStructureExtractor()._build_sections(lines, self.LEVELS)]
+        levels = {18.0: "H1", 14.0: "H2"}
+        return [section["title"] for section in PDFStructureExtractor()._build_sections(lines, levels)]
 
     def test_wrapped_heading_is_one_section(self):
         """Lines of one heading should not become separate sections."""

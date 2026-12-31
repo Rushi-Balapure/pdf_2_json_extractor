@@ -26,15 +26,15 @@ from .extractor import PDFStructureExtractor
 from .output import to_json, write_text_atomically
 
 __all__ = [
-    "PDFStructureExtractor",
     "Config",
-    "PdfToJsonError",
-    "PDFProcessingError",
-    "PDFFileNotFoundError",
-    "InvalidPDFError",
     "ConfigError",
-    "extract_pdf_to_json",
+    "InvalidPDFError",
+    "PDFFileNotFoundError",
+    "PDFProcessingError",
+    "PDFStructureExtractor",
+    "PdfToJsonError",
     "extract_pdf_to_dict",
+    "extract_pdf_to_json",
 ]
 
 

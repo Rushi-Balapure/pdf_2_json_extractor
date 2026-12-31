@@ -5,6 +5,7 @@ Real PDFs, real extraction, real results.
 """
 
 from pathlib import Path
+from types import MappingProxyType
 
 import pymupdf as fitz
 import pytest
@@ -231,7 +232,7 @@ class TestStreamingExtraction:
         class ContextDocument:
             exited = False
             needs_pass = False
-            metadata = {"title": "Context"}
+            metadata = MappingProxyType({"title": "Context"})
 
             def __enter__(self):
                 return self

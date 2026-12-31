@@ -1,7 +1,12 @@
 """Regression tests for package metadata and public documentation."""
 
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
+
+import pytest
 
 from pdf_2_json_extractor import __version__
 
@@ -26,18 +31,37 @@ def test_requires_python_matches_supported_syntax():
     assert 'python_version = "3.10"' in pyproject
 
 
-def test_release_version_is_consistent():
-    """Runtime and package metadata should identify the same release."""
+def test_version_has_a_single_source():
+    """Package metadata should read the version instead of repeating it."""
     pyproject = _read("pyproject.toml")
-    metadata_version = re.search(r'^version = "([^"]+)"', pyproject, re.MULTILINE)
-    lock_version = re.search(
-        r'name = "pdf-2-json-extractor"\nversion = "([^"]+)"', _read("uv.lock")
+
+    assert re.fullmatch(r"\d+\.\d+\.\d+", __version__)
+    assert 'version = {attr = "pdf_2_json_extractor.__version__"}' in pyproject
+    assert re.search(r'^version = "', pyproject, re.MULTILINE) is None
+
+
+def test_type_information_is_published():
+    """Without the marker, type checkers ignore the package's annotations."""
+    assert (ROOT / "pdf_2_json_extractor" / "py.typed").exists()
+    assert "py.typed" in _read("pyproject.toml")
+
+
+@pytest.mark.parametrize("example", ["basic_usage.py", "advanced_usage.py"])
+def test_examples_run(example: str, tmp_path: Path):
+    """Published examples must work on a real document without printing errors."""
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "examples" / example), str(ROOT / "papers" / "1751-0473-7-7.pdf")],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONPATH": str(ROOT), "PYTHONIOENCODING": "utf-8"},
+        check=False,
     )
 
-    assert metadata_version is not None
-    assert lock_version is not None
-    assert metadata_version.group(1) == __version__ == "1.5.0"
-    assert lock_version.group(1) == __version__
+    assert result.returncode == 0, result.stderr
+    assert "Error:" not in result.stdout
+    assert "[FAIL]" not in result.stdout
 
 
 def test_setup_py_is_removed():
